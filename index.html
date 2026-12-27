@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Flumserberg Ski – Pistenplan, Wetter, Preise &amp; Auslastung</title>
+  <meta name="description" content="iPhone Web-App für das Skigebiet Flumserberg: interaktiver Pistenplan mit GPS, aktuelles Wetter & Vorhersage, Winter-Tarife 2026/27 und Auslastungs-Prognose." />
+
+  <!-- iPhone Safari PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Flumserberg" />
+  <meta name="theme-color" content="#0E1F33" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="brand-mark">
+        <img src="./icons/apple-touch-icon.png" alt="Flumserberg App Icon" class="brand-icon" />
+        <div>
+          <h1 class="brand-title">Flumserberg</h1>
+          <div class="brand-sub"><span class="status-dot"></span><span id="headerStatus">16/17 Bahnen · 61/65 km</span></div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div class="header-pill tabular" id="headerTemp">–1° / 80 cm</div>
+        <button class="sos-pill-btn" data-open-sos aria-label="Notfallnummern und Disclaimer">SOS</button>
+      </div>
+    </header>
+
+    <!-- Main Views -->
+    <main class="views-container">
+      <!-- TAB 1: PISTENPLAN -->
+      <section class="view view-map active" id="view-map" aria-label="Pistenplan">
+        <div class="map-toolbar" id="mapFilters">
+          <button class="chip active" data-layer="all">Alle</button>
+          <button class="chip" data-layer="terrain">Gelände</button>
+          <button class="chip" data-layer="lifts">Lifte</button>
+          <button class="chip" data-layer="pistes">Pisten</button>
+          <button class="chip" data-layer="restaurants">Restaurants</button>
+          <button class="chip" data-layer="crowd">Wartezeit</button>
+        </div>
+
+        <div class="map-stage" id="mapStage">
+          <div class="gps-banner" id="gpsBanner">
+            <div class="gps-banner-text">
+              <div class="gps-banner-title" id="gpsBannerTitle">GPS aktiv</div>
+              <div class="gps-banner-sub" id="gpsBannerSub">Suche Position …</div>
+            </div>
+            <button class="btn-tiny" id="gpsDemoBtn">Demo-GPS</button>
+          </div>
+
+          <svg id="pisteSvg" class="map-svg" viewBox="0 0 1000 820" preserveAspectRatio="xMidYMid meet" aria-label="Interaktiver Pistenplan Flumserberg">
+            <defs>
+              <linearGradient id="snowGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#f7fafd" />
+                <stop offset="48%" stop-color="#e4eef7" />
+                <stop offset="82%" stop-color="#d2e2ef" />
+                <stop offset="100%" stop-color="#c3d7e7" />
+              </linearGradient>
+              <linearGradient id="lakeGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#5d9fd0" />
+                <stop offset="100%" stop-color="#8ec1e6" />
+              </linearGradient>
+              <linearGradient id="ridgeShadow" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="rgba(19,43,69,0.16)" />
+                <stop offset="100%" stop-color="rgba(19,43,69,0.02)" />
+              </linearGradient>
+            </defs>
+
+            <!-- Terrain layer (always rendered, enhanced in terrain mode) -->
+            <g id="layerTerrain"></g>
+            <!-- Pistes layer -->
+            <g id="layerPistes"></g>
+            <!-- Lifts layer -->
+            <g id="layerLifts"></g>
+            <!-- Crowd wait-time bubbles -->
+            <g id="layerCrowd"></g>
+            <!-- Restaurants layer -->
+            <g id="layerRestaurants"></g>
+            <!-- Landmarks & Peaks -->
+            <g id="layerLandmarks"></g>
+            <!-- GPS User Marker -->
+            <g id="layerGps" style="display:none;"></g>
+          </svg>
+
+          <!-- Floating Controls -->
+          <div class="map-fab-stack">
+            <button class="map-fab" id="btnGps" title="Meine GPS-Position" aria-label="Meine GPS-Position">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="3 11 22 2 13 21 11 13 3 11"></polygon>
+              </svg>
+            </button>
+            <button class="map-fab" id="btnZoomIn" title="Vergrössern" aria-label="Vergrössern">+</button>
+            <button class="map-fab" id="btnZoomOut" title="Verkleinern" aria-label="Verkleinern">−</button>
+            <button class="map-fab" id="btnResetMap" title="Ansicht zurücksetzen" aria-label="Ansicht zurücksetzen">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Compact Legend -->
+          <div class="map-legend">
+            <div class="legend-items">
+              <span class="legend-item"><span class="swatch" style="background:var(--piste-blue)"></span>Blau</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--piste-red)"></span>Rot</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--piste-black)"></span>Schwarz</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--brand);height:3px;border-top:1px dashed #fff"></span>Lift</span>
+            </div>
+            <span style="font-size:10px;white-space:nowrap;">Schema · ohne Gewähr</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: WETTER -->
+      <section class="view" id="view-weather" aria-label="Wetter">
+        <div class="view-pad">
+          <div class="segmented" id="weatherStations">
+            <button class="active" data-station="berg">Maschgenkamm 2018 m</button>
+            <button data-station="mitte">Prodalp 1576 m</button>
+            <button data-station="tal">Tannenboden 1396 m</button>
+          </div>
+
+          <div class="card weather-hero">
+            <div class="weather-hero-top">
+              <div>
+                <div class="weather-temp tabular" id="wTemp">–2°</div>
+                <div class="weather-cond" id="wCond">Leicht bewölkt · Gute Sicht</div>
+                <div class="weather-meta" id="wMeta">Maschgenkamm (2018 m) · Gefühlt –6°</div>
+              </div>
+              <div class="weather-icon-lg" id="wIcon">⛅</div>
+            </div>
+            <div class="weather-stats">
+              <div>
+                <div class="w-stat-label">Wind</div>
+                <div class="w-stat-val tabular" id="wWind">14 km/h NW</div>
+              </div>
+              <div>
+                <div class="w-stat-label">Neuschnee 24h</div>
+                <div class="w-stat-val tabular" id="wFresh">0 cm</div>
+              </div>
+              <div>
+                <div class="w-stat-label">Niederschlag</div>
+                <div class="w-stat-val tabular" id="wPrecip">10 %</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2 class="card-title">Schneebericht Flumserberg</h2>
+              <span class="card-sub" id="wSourceBadge">Stand 27. Dez. 2026</span>
+            </div>
+            <div class="snow-grid">
+              <div class="snow-box">
+                <div class="snow-num tabular">80 cm</div>
+                <div class="snow-lbl">Berg (2018 m)</div>
+              </div>
+              <div class="snow-box">
+                <div class="snow-num tabular">45 cm</div>
+                <div class="snow-lbl">Tal (1396 m)</div>
+              </div>
+              <div class="snow-box">
+                <div class="snow-num tabular">61/65</div>
+                <div class="snow-lbl">Pisten km offen</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2 class="card-title">Nächste Stunden</h2>
+              <span class="card-sub">Heute</span>
+            </div>
+            <div class="hourly-strip" id="hourlyStrip"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2 class="card-title">7-Tage-Vorhersage</h2>
+              <button class="btn-tiny" id="btnRefreshWeather" style="background:var(--surface-subtle);color:var(--text);border:1px solid var(--border-strong);">Aktualisieren</button>
+            </div>
+            <div class="day-list" id="dailyList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: PREISE -->
+      <section class="view" id="view-prices" aria-label="Preise">
+        <div class="view-pad">
+          <div class="card" style="padding:13px 15px;">
+            <div class="card-title-row" style="margin-bottom:6px;">
+              <h2 class="card-title">Skitickets Winter 2026/27</h2>
+              <span class="card-sub">Alle Preise in CHF</span>
+            </div>
+            <a href="https://www.flumserberg.ch/webshop" target="_blank" rel="noopener noreferrer" class="btn-primary">
+              <span>Ticket online kaufen (flumserberg.ch)</span>
+              <span>↗</span>
+            </a>
+          </div>
+
+          <div class="segmented" id="priceTabs">
+            <button class="active" data-price="weekday">Mo–Fr</button>
+            <button data-price="weekend">Sa/So</button>
+            <button data-price="multiday">Mehrtages</button>
+            <button data-price="special">Spezial</button>
+          </div>
+
+          <div class="card">
+            <div class="price-head">
+              <span>Ticket</span>
+              <span>Erw.</span>
+              <span>Jug.</span>
+              <span>Kind</span>
+            </div>
+            <div class="price-table" id="priceTableBody"></div>
+          </div>
+
+          <!-- Quick Calculator -->
+          <div class="card">
+            <div class="card-title-row">
+              <h2 class="card-title">Tageskarten-Rechner</h2>
+              <span class="card-sub" id="calcBasisLabel">1 Tag · Mo–Fr</span>
+            </div>
+            <div class="calc-grid">
+              <div class="calc-row">
+                <div><strong>Erwachsene</strong> <span class="card-sub">(ab 20 J.)</span></div>
+                <div class="calc-stepper">
+                  <button class="step-btn" data-calc="adult" data-dir="-1" aria-label="Weniger Erwachsene">−</button>
+                  <span class="calc-count tabular" id="cntAdult">1</span>
+                  <button class="step-btn" data-calc="adult" data-dir="1" aria-label="Mehr Erwachsene">+</button>
+                </div>
+              </div>
+              <div class="calc-row">
+                <div><strong>Jugendliche</strong> <span class="card-sub">(16–19 J.)</span></div>
+                <div class="calc-stepper">
+                  <button class="step-btn" data-calc="youth" data-dir="-1" aria-label="Weniger Jugendliche">−</button>
+                  <span class="calc-count tabular" id="cntYouth">0</span>
+                  <button class="step-btn" data-calc="youth" data-dir="1" aria-label="Mehr Jugendliche">+</button>
+                </div>
+              </div>
+              <div class="calc-row">
+                <div><strong>Kinder</strong> <span class="card-sub">(6–15 J.)</span></div>
+                <div class="calc-stepper">
+                  <button class="step-btn" data-calc="child" data-dir="-1" aria-label="Weniger Kinder">−</button>
+                  <span class="calc-count tabular" id="cntChild">0</span>
+                  <button class="step-btn" data-calc="child" data-dir="1" aria-label="Mehr Kinder">+</button>
+                </div>
+              </div>
+            </div>
+            <div class="calc-total-bar">
+              <div>
+                <div class="card-sub">Geschätztes Total</div>
+                <div class="calc-total-val tabular" id="calcTotal">CHF 72.00</div>
+              </div>
+              <a href="https://www.flumserberg.ch/webshop" target="_blank" rel="noopener noreferrer" class="btn-primary" style="width:auto;padding:11px 16px;">Zum Shop ↗</a>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2 class="card-title">Ermässigungen &amp; Hinweise</h2>
+            </div>
+            <ul class="discount-list" id="discountList"></ul>
+            <a href="https://www.flumserberg.ch/de/informationen/Tarife-Tickets/Ein-Mehrtages-Skitickets" target="_blank" rel="noopener noreferrer" class="btn-secondary" style="margin-top:12px;">
+              Offizielle Preisübersicht öffnen ↗
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: AUSLASTUNG -->
+      <section class="view" id="view-crowd" aria-label="Auslastung des Skigebiets">
+        <div class="view-pad">
+          <div class="notice-banner">
+            <strong>Transparenz-Hinweis:</strong> Flumserberg bietet keine öffentliche Live-API für Warteschlangen. Diese Ansicht kombiniert eine <strong>Smart-Prognose</strong> (Uhrzeit, Wochentag, Wetter) mit den <strong>offiziellen Live-Webcams</strong>.
+          </div>
+
+          <div class="card">
+            <div class="crowd-meter-header">
+              <div>
+                <div class="card-sub">Geschätzte Gesamtauslastung</div>
+                <div class="crowd-score tabular" id="crowdScoreLabel">Mittel · 58 %</div>
+              </div>
+              <span class="wait-badge wait-mid" id="crowdTimeBadge">10:30 Uhr</span>
+            </div>
+            <div class="crowd-bar-bg">
+              <div class="crowd-bar-fill" id="crowdBarFill" style="width:58%;background:var(--warn);"></div>
+            </div>
+
+            <div class="segmented" id="dayTypeControl" style="margin-top:13px;">
+              <button data-daytype="weekday">Werktag</button>
+              <button class="active" data-daytype="weekend">Wochenende</button>
+              <button data-daytype="holiday">Ferien / Top</button>
+            </div>
+
+            <div class="slider-wrap">
+              <div class="slider-label">
+                <span>Uhrzeit simulieren</span>
+                <span class="tabular" id="timeSliderReadout">10:30 Uhr</span>
+              </div>
+              <input type="range" id="timeSlider" class="alpine-slider" min="8" max="16.5" step="0.5" value="10.5" />
+            </div>
+          </div>
+
+          <div>
+            <div class="card-title-row" style="padding:0 2px 4px;">
+              <h2 class="card-title">Bahnen nach Wartezeit</h2>
+              <span class="card-sub">16/17 geöffnet</span>
+            </div>
+            <div class="lift-list" id="crowdLiftList"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title-row">
+              <h2 class="card-title">Live-Webcams zum Prüfen</h2>
+              <a href="https://www.flumserberg.ch/webcam" target="_blank" rel="noopener noreferrer" style="font-size:12px;font-weight:600;color:var(--brand);text-decoration:none;">Alle ↗</a>
+            </div>
+            <div class="webcam-grid" id="webcamGrid"></div>
+          </div>
+
+          <div class="install-tip" id="installTip">
+            <div><strong>Tipp für iPhone:</strong> In Safari unten auf <strong>Teilen</strong> → <strong>„Zum Home-Bildschirm“</strong> tippen, um die App im Vollbild zu nutzen.</div>
+          </div>
+
+          <button class="legal-card" data-open-sos>
+            <div>
+              <strong>Notfallnummern &amp; Disclaimer</strong>
+              <span>SOS +41 81 720 15 19 · 144 · Rega 1414 · Inoffizielle App</span>
+            </div>
+            <span class="legal-badge">Öffnen</span>
+          </button>
+        </div>
+      </section>
+    </main>
+
+    <!-- iOS Bottom Tab Bar -->
+    <nav class="tab-bar" role="tablist" aria-label="Hauptmenü">
+      <button class="tab-btn active" role="tab" aria-selected="true" data-tab="map" id="tab-map">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon>
+          <line x1="8" y1="2" x2="8" y2="18"></line>
+          <line x1="16" y1="6" x2="16" y2="22"></line>
+        </svg>
+        <span>Pistenplan</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="weather" id="tab-weather">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"></path>
+        </svg>
+        <span>Wetter</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="prices" id="tab-prices">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z"></path>
+          <path d="M13 5v2"></path><path d="M13 17v2"></path><path d="M13 11v2"></path>
+        </svg>
+        <span>Preise</span>
+      </button>
+      <button class="tab-btn" role="tab" aria-selected="false" data-tab="crowd" id="tab-crowd">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+        <span>Auslastung</span>
+      </button>
+    </nav>
+
+    <!-- Bottom Sheet Details -->
+    <div class="sheet-backdrop" id="sheetBackdrop"></div>
+    <div class="sheet" id="detailSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-header">
+        <div>
+          <h3 class="sheet-title" id="sheetTitle">Details</h3>
+          <div class="card-sub" id="sheetSubtitle">Flumserberg</div>
+        </div>
+        <button class="sheet-close" id="sheetClose" aria-label="Schliessen">×</button>
+      </div>
+      <div id="sheetBody"></div>
+    </div>
+  </div>
+
+  <script src="./data.js?v=3"></script>
+  <script src="./app.js?v=3"></script>
+</body>
+</html>
