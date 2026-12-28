@@ -18,6 +18,7 @@
   --piste-blue: #1b6fe0;
   --piste-red: #d92d3a;
   --piste-black: #18222e;
+  --piste-yellow: #eab308;
 
   --open: #169a55;
   --open-soft: rgba(22, 154, 85, 0.12);
@@ -94,7 +95,7 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
-  background: var(--bg);
+  background: var(--surface);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -124,16 +125,14 @@ button, input, select, a {
   box-shadow: 0 0 0 1px var(--border);
 }
 
-/* Top App Header */
+/* Top App Header — crisp solid surface without iOS top-edge blur */
 .app-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: calc(var(--safe-top) + 10px) 16px 10px;
-  background: var(--surface-glass);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
   z-index: 30;
   flex-shrink: 0;
@@ -264,9 +263,7 @@ button, input, select, a {
   gap: 6px;
   overflow-x: auto;
   padding: 9px 14px;
-  background: var(--surface-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: var(--surface);
   border-bottom: 1px solid var(--border);
   scrollbar-width: none;
   flex-shrink: 0;
@@ -307,18 +304,32 @@ button, input, select, a {
   flex: 1;
   position: relative;
   overflow: hidden;
-  background: linear-gradient(180deg, #d9e6f3 0%, #e4eef7 48%, #c3d7e7 100%);
+  background: #87acc6;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
+@media (prefers-color-scheme: dark) {
+  .map-stage {
+    background: #0d1b2b;
+  }
+}
+
 .map-svg {
-  width: 100%;
-  height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2000px;
+  height: 1281px;
   display: block;
   transform-origin: 0 0;
+  will-change: transform;
   cursor: grab;
+}
+
+.map-svg.animating {
+  transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .map-svg:active {
@@ -523,6 +534,23 @@ button, input, select, a {
   background: var(--surface);
   color: var(--text);
   box-shadow: 0 1px 4px rgba(14, 31, 51, 0.12);
+}
+
+.segmented-2line button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 6px 4px;
+  line-height: 1.15;
+  font-size: 11.5px;
+}
+
+.segmented-2line button small {
+  font-size: 10px;
+  font-weight: 600;
+  opacity: 0.72;
 }
 
 /* Weather Hero */
@@ -1237,12 +1265,48 @@ input[type="range"].alpine-slider {
 
 /* GPS Pulse */
 @keyframes gpsPulse {
-  0% { r: 10; opacity: 0.55; }
-  100% { r: 30; opacity: 0; }
+  0% { r: 16; opacity: 0.65; }
+  100% { r: 52; opacity: 0; }
 }
 
 .gps-pulse {
   animation: gpsPulse 1.8s ease-out infinite;
+}
+
+@keyframes focusPulse {
+  0% { r: 18; opacity: 0.9; stroke-width: 7; }
+  100% { r: 72; opacity: 0; stroke-width: 2; }
+}
+
+.focus-pulse {
+  animation: focusPulse 1.3s ease-out 3;
+}
+
+.sheet-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weather-map-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 5px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.1s;
+}
+
+.weather-map-btn:active {
+  transform: scale(0.96);
+  background: rgba(255, 255, 255, 0.24);
 }
 
 /* Desktop framing polish */

@@ -4,6 +4,8 @@
 
   const D = window.FLUMSERBERG_DATA || FLUMSERBERG_DATA;
   const SVG_NS = 'http://www.w3.org/2000/svg';
+  const MAP_W = (D.mapConfig && D.mapConfig.width) || 2000;
+  const MAP_H = (D.mapConfig && D.mapConfig.height) || 1281;
 
   const state = {
     tab: 'map',
@@ -11,6 +13,9 @@
     mapScale: 1,
     mapTx: 0,
     mapTy: 0,
+    mapInitialized: false,
+    suppressClick: false,
+    focusTimer: null,
     gpsWatchId: null,
     gpsActive: false,
     gpsDemo: false,
@@ -46,22 +51,37 @@
     return `${String(hh).padStart(2, '0')}:${mm}`;
   }
 
+  function getLandmark(id) {
+    return D.landmarks.find((lm) => lm.id === id);
+  }
+
   // ---------- TAB NAVIGATION ----------
+  function switchTab(target) {
+    state.tab = target;
+    document.querySelectorAll('.tab-btn').forEach((b) => {
+      const active = b.dataset.tab === target;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-selected', String(active));
+    });
+    document.querySelectorAll('.view').forEach((v) => {
+      v.classList.toggle('active', v.id === `view-${target}`);
+    });
+    closeSheet();
+    if (target === 'map') {
+      requestAnimationFrame(() => {
+        if (!state.mapInitialized) {
+          resetMapToCore(false);
+        } else {
+          clampPan();
+          updateMapTransform(false);
+        }
+      });
+    }
+  }
+
   function initTabs() {
     document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const target = btn.dataset.tab;
-        state.tab = target;
-        document.querySelectorAll('.tab-btn').forEach((b) => {
-          const active = b.dataset.tab === target;
-          b.classList.toggle('active', active);
-          b.setAttribute('aria-selected', String(active));
-        });
-        document.querySelectorAll('.view').forEach((v) => {
-          v.classList.toggle('active', v.id === `view-${target}`);
-        });
-        closeSheet();
-      });
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
   }
 
@@ -116,23 +136,21 @@
       <div class="disclaimer-box">
         <strong>Disclaimer / Haftungsausschluss</strong>
         <p>Dies ist eine <strong>inoffizielle, private Web-App</strong> und steht in keiner Verbindung zur Bergbahnen Flumserberg AG.</p>
-        <p>Alle Angaben (Tarife, Wetter, geöffnete Anlagen, Pistenplan und Auslastung) erfolgen <strong>ohne Gewähr</strong> auf Richtigkeit, Vollständigkeit oder Aktualität. Verbindliche Daten findest du auf <a href="https://www.flumserberg.ch/de" target="_blank" rel="noopener noreferrer">flumserberg.ch</a>.</p>
-        <p>Der Pistenplan ist eine vereinfachte Orientierungsskizze. Bitte beachte vor Ort immer die offizielle Signalisation, Absperrungen und Weisungen des Pistendienstes. Die Auslastung / Wartezeiten sind Schätzwerte (keine offiziellen Live-Daten).</p>
+        <p>Alle Angaben (Tarife, Wetter, geöffnete Anlagen, Pistenplan-Overlays und Auslastung) erfolgen <strong>ohne Gewähr</strong> auf Richtigkeit, Vollständigkeit oder Aktualität. Verbindliche Daten findest du auf <a href="https://www.flumserberg.ch/de" target="_blank" rel="noopener noreferrer">flumserberg.ch</a>.</p>
+        <p>Die interaktiven Overlays und die GPS-Position auf dem Flumserberg-Pistenplan dienen der Orientierung. Bitte beachte vor Ort immer die offizielle Signalisation, Absperrungen und Weisungen des Pistendienstes. Die Auslastung / Wartezeiten sind Schätzwerte (keine offiziellen Live-Daten).</p>
       </div>
       `
     );
   }
 
-
   // ---------- CROWD / WAIT-TIME MODEL ----------
   function timeCurve(hour, hub) {
-    // Realistic Swiss resort curves by lift role (0.15 .. 1.0)
     if (hub === 'Talzubringer') {
       if (hour <= 9.5) return 0.95;
       if (hour <= 11.0) return 0.72;
       if (hour <= 13.5) return 0.38;
       if (hour <= 15.0) return 0.45;
-      return 0.85; // Rückfahrt
+      return 0.85;
     }
     if (hub === 'Hauptachse') {
       if (hour <= 9.0) return 0.78;
@@ -155,7 +173,6 @@
       if (hour <= 15.0) return 0.75;
       return 0.25;
     }
-    // Side lifts (Seeben, Panüöl, Twärchamm, etc.)
     if (hour <= 9.5) return 0.38;
     if (hour <= 11.5) return 0.78;
     if (hour <= 13.0) return 0.46;
@@ -166,7 +183,7 @@
   function getDayFactor() {
     if (state.dayType === 'weekday') return 0.56;
     if (state.dayType === 'holiday') return 1.18;
-    return 0.95; // weekend
+    return 0.95;
   }
 
   function computeLiftCrowd(lift) {
@@ -233,7 +250,7 @@
         </div>
         <div class="wait-badge ${crowd.cls} tabular">${crowd.waitText}</div>
       `;
-      row.addEventListener('click', () => showLiftSheet(lift));
+      row.addEventListener('click', () => showLiftSheet(lift, { fromCrowd: true }));
       listEl.appendChild(row);
     });
 
@@ -272,158 +289,68 @@
       .join('');
   }
 
-  // ---------- INTERACTIVE PISTENPLAN (SVG + TERRAIN + GPS) ----------
-  function renderTerrain() {
-    const g = document.getElementById('layerTerrain');
-    g.innerHTML = '';
-
-    // Base snow slope canvas
-    svgEl('rect', { x: 0, y: 0, width: 1000, height: 820, fill: 'url(#snowGrad)' }, g);
-
-    // Subtle ridge relief polygons (Gipfel-Kamm Leist – Maschgenkamm – Prodkamm)
-    svgEl('path', {
-      d: 'M1000,190 Q880,75 820,108 Q710,155 585,155 Q480,175 385,165 Q290,130 180,175 Q80,220 0,195 L0,0 L1000,0 Z',
-      fill: '#d9e6f3'
-    }, g);
-
-    // Alpine hillshade facets (south-to-north ridges)
-    const facets = [
-      'M835,120 L745,285 L905,295 Z',
-      'M835,120 L595,170 L680,310 Z',
-      'M595,170 L475,205 L560,340 Z',
-      'M285,185 L155,335 L315,375 Z',
-      'M555,470 L415,560 L545,615 Z',
-      'M785,455 L890,595 L755,675 Z'
-    ];
-    facets.forEach((d) => svgEl('path', { d, fill: 'url(#ridgeShadow)' }, g));
-
-    // Topographic contour lines (Höhenlinien)
-    const contours = [
-      { y: 170, amp: 24, label: '2000 m' },
-      { y: 270, amp: 32, label: '1800 m' },
-      { y: 400, amp: 28, label: '1600 m' },
-      { y: 545, amp: 24, label: '1400 m' },
-      { y: 660, amp: 20, label: '1200 m' },
-      { y: 735, amp: 14, label: '800 m' }
-    ];
-    contours.forEach((c) => {
-      const d = `M-20,${c.y} Q180,${c.y - c.amp} 360,${c.y + 8} T700,${c.y - c.amp * 0.6} T1020,${c.y + 12}`;
-      svgEl('path', {
-        d,
-        fill: 'none',
-        stroke: 'rgba(28, 60, 92, 0.17)',
-        'stroke-width': 1.2,
-        'stroke-dasharray': c.label === '2000 m' ? 'none' : '4 5'
-      }, g);
-      const t = svgEl('text', {
-        x: 24,
-        y: c.y - 5,
-        fill: 'rgba(28, 60, 92, 0.42)',
-        'font-size': 11,
-        'font-weight': 600
-      }, g);
-      t.textContent = c.label;
-    });
-
-    // Subtle forest patches around lower mountain / Chrüz / Prodalp / Talabfahrten
-    const forests = [
-      { cx: 855, cy: 560, rx: 68, ry: 32 },
-      { cx: 655, cy: 515, rx: 46, ry: 22 },
-      { cx: 385, cy: 545, rx: 62, ry: 28 },
-      { cx: 120, cy: 525, rx: 70, ry: 36 },
-      { cx: 690, cy: 665, rx: 52, ry: 24 }
-    ];
-    forests.forEach((f) => {
-      svgEl('ellipse', {
-        cx: f.cx, cy: f.cy, rx: f.rx, ry: f.ry,
-        fill: 'rgba(130, 168, 138, 0.25)'
-      }, g);
-    });
-
-    // Walensee hint at bottom-right (North / Unterterzen)
-    svgEl('path', {
-      d: 'M1000,742 Q890,730 780,762 Q665,792 540,820 L1000,820 Z',
-      fill: 'url(#lakeGrad)'
-    }, g);
-    const lakeTxt = svgEl('text', {
-      x: 750, y: 798, fill: 'rgba(255,255,255,0.88)', 'font-size': 14, 'font-weight': 700, 'letter-spacing': 2
-    }, g);
-    lakeTxt.textContent = 'WALENSEE · 419 m';
-
-    // Seebenalp-Seen
-    svgEl('ellipse', { cx: 804, cy: 438, rx: 14, ry: 7, fill: '#7db4de', opacity: 0.78 }, g);
-    svgEl('ellipse', { cx: 770, cy: 446, rx: 11, ry: 5.5, fill: '#7db4de', opacity: 0.78 }, g);
+  // ---------- INTERACTIVE PISTENPLAN (1:1 OFFICIAL MAP + SVG OVERLAYS + GPS) ----------
+  function pointsToPath(pts) {
+    return pts.map((pt, idx) => (idx === 0 ? `M${pt[0]},${pt[1]}` : `L${pt[0]},${pt[1]}`)).join(' ');
   }
 
-  const PISTE_LABEL_OFFSETS = {
-    '43': [524, 224],
-    '07': [308, 456],
-    '20a': [642, 412],
-    '22': [698, 520],
-    '51': [410, 502]
-  };
+  function pisteColor(level) {
+    if (level === 'blue') return '#1b6fe0';
+    if (level === 'red') return '#d92d3a';
+    if (level === 'yellow') return '#eab308';
+    return '#18222e';
+  }
 
   function renderPistes() {
     const g = document.getElementById('layerPistes');
     g.innerHTML = '';
 
     D.pistes.forEach((p) => {
-      const pathStr = p.points
-        .map((pt, idx) => (idx === 0 ? `M${pt[0]},${pt[1]}` : `L${pt[0]},${pt[1]}`))
-        .join(' ');
-      const color =
-        p.level === 'blue' ? '#1b6fe0' : p.level === 'red' ? '#d92d3a' : '#18222e';
+      const pathStr = pointsToPath(p.points);
+      const color = pisteColor(p.level);
+      const textFill = p.level === 'yellow' ? '#18222e' : '#ffffff';
+      const [bx, by] = p.badge;
 
-      // Hit area
-      const hit = svgEl('path', {
-        d: pathStr, fill: 'none', stroke: 'transparent', 'stroke-width': 18,
-        'stroke-linecap': 'round', 'stroke-linejoin': 'round', style: 'cursor:pointer'
-      }, g);
+      const grp = svgEl('g', { class: 'piste-item', style: 'cursor:pointer' }, g);
 
-      // Subtle white outline for clarity
+      // Visual route highlight (shown in "Pisten" filter mode, hidden in "Alle" so official map stays crisp)
+      const visGroup = svgEl('g', { class: 'piste-visual' }, grp);
       svgEl('path', {
-        d: pathStr, fill: 'none', stroke: 'rgba(255,255,255,0.75)', 'stroke-width': 6.5,
+        d: pathStr, fill: 'none', stroke: 'rgba(255,255,255,0.88)', 'stroke-width': 11,
         'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'pointer-events': 'none'
-      }, g);
-
-      // Actual slope stroke
+      }, visGroup);
       svgEl('path', {
-        d: pathStr, fill: 'none', stroke: color, 'stroke-width': 3.6,
+        d: pathStr, fill: 'none', stroke: color, 'stroke-width': 6.5,
+        'stroke-dasharray': p.level === 'yellow' ? '14 9' : 'none',
         'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'pointer-events': 'none'
-      }, g);
+      }, visGroup);
 
-      // Number badge with de-overlapped coordinates
-      const mid = PISTE_LABEL_OFFSETS[p.id] || p.points[Math.floor(p.points.length / 2)];
-      const badgeG = svgEl('g', { style: 'cursor:pointer' }, g);
-      svgEl('rect', {
-        x: mid[0] - 12, y: mid[1] - 9, width: 24, height: 18, rx: 5,
-        fill: color, stroke: '#ffffff', 'stroke-width': 1.2
-      }, badgeG);
+      // Badge right over the official piste number circle
+      svgEl('circle', {
+        cx: bx, cy: by, r: 17, fill: color, stroke: '#ffffff', 'stroke-width': 3
+      }, visGroup);
       const num = svgEl('text', {
-        x: mid[0], y: mid[1] + 3.5, 'text-anchor': 'middle',
-        fill: '#ffffff', 'font-size': 10, 'font-weight': 800
-      }, badgeG);
-      num.textContent = p.id;
+        x: bx, y: by + 5.5, 'text-anchor': 'middle',
+        fill: textFill, 'font-size': 15, 'font-weight': 800, 'pointer-events': 'none'
+      }, visGroup);
+      num.textContent = p.label || p.id;
 
-      const onTap = (e) => { e.stopPropagation(); showPisteSheet(p); };
-      hit.addEventListener('click', onTap);
-      badgeG.addEventListener('click', onTap);
+      // Invisible generous tap targets (active in "Alle" and "Pisten")
+      svgEl('circle', {
+        cx: bx, cy: by, r: 26, fill: 'transparent', class: 'piste-hit'
+      }, grp);
+      svgEl('path', {
+        d: pathStr, fill: 'none', stroke: 'transparent', 'stroke-width': 26,
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round', class: 'piste-hit-path'
+      }, grp);
+
+      grp.addEventListener('click', (e) => {
+        if (state.suppressClick) return;
+        e.stopPropagation();
+        showPisteSheet(p);
+      });
     });
   }
-
-  const LIFT_LABEL_POS = {
-    B1: [580, 260],
-    B2: [542, 538],
-    B3: [564, 405],
-    B8: [532, 258],
-    C3: [316, 384],
-    A1: [818, 718],
-    A2: [662, 650],
-    D1: [494, 594],
-    D2: [452, 602],
-    D3: [630, 592],
-    D4: [328, 594]
-  };
 
   function renderLifts() {
     const g = document.getElementById('layerLifts');
@@ -431,68 +358,59 @@
 
     D.lifts.forEach((l) => {
       const open = l.status === 'open';
-      const stroke = open ? '#102a46' : '#7f92a6';
-      const grp = svgEl('g', { style: 'cursor:pointer' }, g);
+      const pathStr = pointsToPath(l.path);
+      const startPt = l.path[0];
+      const endPt = l.path[l.path.length - 1];
+      const [lx, ly] = l.labelPos;
 
-      // Invisible tap area
-      svgEl('line', {
-        x1: l.from[0], y1: l.from[1], x2: l.to[0], y2: l.to[1],
-        stroke: 'transparent', 'stroke-width': 18
+      const grp = svgEl('g', { class: 'lift-item', style: 'cursor:pointer' }, g);
+
+      // Generous transparent tap target along the entire cable
+      svgEl('path', {
+        d: pathStr, fill: 'none', stroke: 'transparent', 'stroke-width': 38,
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round'
       }, grp);
 
-      // Crisp backing
-      svgEl('line', {
-        x1: l.from[0], y1: l.from[1], x2: l.to[0], y2: l.to[1],
-        stroke: 'rgba(255,255,255,0.75)', 'stroke-width': 4.8
-      }, grp);
+      // Cable & station highlight (prominent in "Lifte" mode)
+      const lineVis = svgEl('g', { class: 'lift-line-vis', 'pointer-events': 'none' }, grp);
+      svgEl('path', {
+        d: pathStr, fill: 'none', stroke: 'rgba(255,255,255,0.9)', 'stroke-width': 10,
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+      }, lineVis);
+      svgEl('path', {
+        d: pathStr, fill: 'none', stroke: open ? '#0e243d' : '#64748b',
+        'stroke-width': l.type.includes('Gondel') ? 6 : 4.5,
+        'stroke-dasharray': l.type === 'Skilift' ? '10 7' : open ? 'none' : '8 7',
+        'stroke-linecap': 'round', 'stroke-linejoin': 'round'
+      }, lineVis);
+      svgEl('circle', { cx: startPt[0], cy: startPt[1], r: 8, fill: open ? '#169a55' : '#64748b', stroke: '#ffffff', 'stroke-width': 2.5 }, lineVis);
+      svgEl('circle', { cx: endPt[0], cy: endPt[1], r: 8.5, fill: open ? '#c81e2b' : '#64748b', stroke: '#ffffff', 'stroke-width': 2.5 }, lineVis);
 
-      // Cable line
-      svgEl('line', {
-        x1: l.from[0], y1: l.from[1], x2: l.to[0], y2: l.to[1],
-        stroke, 'stroke-width': l.type.includes('Gondel') ? 3 : 2.2,
-        'stroke-dasharray': l.type === 'Skilift' ? '5 4' : open ? 'none' : '4 4'
-      }, grp);
-
-      // Stations dots
-      svgEl('circle', { cx: l.from[0], cy: l.from[1], r: 4, fill: stroke, stroke: '#fff', 'stroke-width': 1.2 }, grp);
-      svgEl('circle', { cx: l.to[0], cy: l.to[1], r: 4.5, fill: open ? '#c81e2b' : '#7f92a6', stroke: '#fff', 'stroke-width': 1.2 }, grp);
-
-      // De-overlapped lift code pill
-      const pos = LIFT_LABEL_POS[l.code] || [(l.from[0] + l.to[0]) / 2, (l.from[1] + l.to[1]) / 2];
-      const mx = pos[0];
-      const my = pos[1];
+      // Compact interactive status pill sitting directly over the printed code badge (A1..D4)
+      const badgeG = svgEl('g', { class: 'lift-badge-vis' }, grp);
       svgEl('rect', {
-        x: mx - 14, y: my - 9.5, width: 28, height: 19, rx: 5,
-        fill: open ? '#102a46' : '#7f92a6', stroke: '#fff', 'stroke-width': 1.3
-      }, grp);
+        x: lx - 24, y: ly - 14, width: 48, height: 28, rx: 7,
+        fill: open ? '#0e243d' : '#64748b',
+        stroke: '#ffffff', 'stroke-width': 2.4
+      }, badgeG);
+      // Tiny status indicator dot on left inside badge
+      svgEl('circle', {
+        cx: lx - 14, cy: ly, r: 4,
+        fill: open ? '#34d399' : '#cbd5e1'
+      }, badgeG);
       const t = svgEl('text', {
-        x: mx, y: my + 3.5, 'text-anchor': 'middle',
-        fill: '#ffffff', 'font-size': 10, 'font-weight': 800
-      }, grp);
+        x: lx + 4, y: ly + 5, 'text-anchor': 'middle',
+        fill: '#ffffff', 'font-size': 14.5, 'font-weight': 800, 'pointer-events': 'none'
+      }, badgeG);
       t.textContent = l.code;
 
-      grp.addEventListener('click', (e) => { e.stopPropagation(); showLiftSheet(l); });
+      grp.addEventListener('click', (e) => {
+        if (state.suppressClick) return;
+        e.stopPropagation();
+        showLiftSheet(l);
+      });
     });
   }
-
-  const CROWD_BUBBLE_POS = {
-    A1: [885, 728],
-    A2: [755, 642],
-    B1: [594, 560],
-    B2: [534, 520],
-    B3: [555, 434],
-    B4: [660, 316],
-    B5: [785, 424],
-    B7: [745, 250],
-    B8: [472, 286],
-    B9: [396, 294],
-    C1: [188, 598],
-    C2: [224, 405],
-    C3: [316, 412],
-    D1: [466, 588],
-    D2: [408, 622],
-    D3: [662, 608]
-  };
 
   function renderMapCrowdBubbles() {
     const g = document.getElementById('layerCrowd');
@@ -503,18 +421,25 @@
       if (l.status !== 'open') return;
       const crowd = computeLiftCrowd(l);
       const color = crowd.level === 'high' ? '#c81e2b' : crowd.level === 'mid' ? '#d98218' : '#169a55';
-      const bp = CROWD_BUBBLE_POS[l.code] || [l.from[0], l.from[1] - 18];
-      const bx = bp[0];
-      const by = bp[1];
+      const startPt = l.path[0];
+      const [bx, by] = l.crowdPos || [startPt[0], startPt[1] - 28];
 
       const grp = svgEl('g', { style: 'cursor:pointer' }, g);
-      svgEl('circle', { cx: l.from[0], cy: l.from[1], r: crowd.level === 'high' ? 20 : 14, fill: color, opacity: 0.22 }, grp);
-      svgEl('rect', { x: bx - 24, y: by - 11, width: 48, height: 21, rx: 10.5, fill: color, stroke: '#fff', 'stroke-width': 1.5 }, grp);
-      const t = svgEl('text', {
-        x: bx, y: by + 3, 'text-anchor': 'middle', fill: '#fff', 'font-size': 10, 'font-weight': 800
+      svgEl('circle', { cx: startPt[0], cy: startPt[1], r: crowd.level === 'high' ? 30 : 22, fill: color, opacity: 0.28 }, grp);
+      svgEl('circle', { cx: startPt[0], cy: startPt[1], r: 7, fill: color, stroke: '#ffffff', 'stroke-width': 2 }, grp);
+      svgEl('rect', {
+        x: bx - 40, y: by - 16, width: 80, height: 32, rx: 16,
+        fill: color, stroke: '#ffffff', 'stroke-width': 2.5
       }, grp);
-      t.textContent = `${crowd.waitMin} Min`;
-      grp.addEventListener('click', (e) => { e.stopPropagation(); showLiftSheet(l); });
+      const t = svgEl('text', {
+        x: bx, y: by + 5.5, 'text-anchor': 'middle', fill: '#ffffff', 'font-size': 14.5, 'font-weight': 800
+      }, grp);
+      t.textContent = `${l.code} · ${crowd.waitMin}m`;
+      grp.addEventListener('click', (e) => {
+        if (state.suppressClick) return;
+        e.stopPropagation();
+        showLiftSheet(l, { fromCrowd: true });
+      });
     });
   }
 
@@ -523,81 +448,145 @@
     g.innerHTML = '';
 
     D.restaurants.forEach((r) => {
-      const grp = svgEl('g', { style: 'cursor:pointer' }, g);
-      svgEl('circle', { cx: r.x, cy: r.y, r: 11.5, fill: '#d98218', stroke: '#ffffff', 'stroke-width': 2 }, grp);
-      const ico = svgEl('text', { x: r.x, y: r.y + 4, 'text-anchor': 'middle', 'font-size': 11, fill: '#fff' }, grp);
+      const grp = svgEl('g', { class: 'rest-item', style: 'cursor:pointer' }, g);
+      // Generous invisible tap hit circle
+      svgEl('circle', { cx: r.x, cy: r.y, r: 26, fill: 'transparent' }, grp);
+
+      // Visible orange pin right over official restaurant square/icon
+      svgEl('circle', {
+        cx: r.x, cy: r.y, r: 15, fill: '#d98218', stroke: '#ffffff', 'stroke-width': 3
+      }, grp);
+      const ico = svgEl('text', {
+        x: r.x, y: r.y + 5.5, 'text-anchor': 'middle', 'font-size': 15, fill: '#ffffff', 'pointer-events': 'none'
+      }, grp);
       ico.textContent = '🍴';
-      grp.addEventListener('click', (e) => { e.stopPropagation(); showRestaurantSheet(r); });
-    });
-  }
 
-  function renderLandmarks() {
-    const g = document.getElementById('layerLandmarks');
-    g.innerHTML = '';
-
-    D.landmarks.forEach((lm) => {
-      const grp = svgEl('g', { 'pointer-events': 'none' }, g);
-      if (lm.isPeak) {
-        svgEl('polygon', {
-          points: `${lm.x},${lm.y - 11} ${lm.x - 7},${lm.y + 1} ${lm.x + 7},${lm.y + 1}`,
-          fill: '#0e1f33', stroke: '#fff', 'stroke-width': 1
-        }, grp);
-      }
-      const labelY = lm.isPeak ? lm.y - 16 : lm.y + 19;
-      // Halo text for crisp readability
-      const halo = svgEl('text', {
-        x: lm.x, y: labelY, 'text-anchor': 'middle',
-        fill: '#ffffff', stroke: '#ffffff', 'stroke-width': 4,
-        'font-size': lm.isVillage || lm.isPeak ? 12.5 : 10.5,
-        'font-weight': 800
+      // Crisp name label (shown in "Restaurants" filter mode)
+      const shortName = r.name
+        .replace(/^Panoramarestaurant /, '')
+        .replace(/^Bergrestaurant /, '')
+        .replace(/^Berggasthaus /, '')
+        .replace(/^Alprestaurant /, '')
+        .replace(/^Restaurant /, '');
+      const lbl = svgEl('text', {
+        x: r.x, y: r.y + 32, 'text-anchor': 'middle',
+        fill: '#0e1f33', stroke: '#ffffff', 'stroke-width': 5, 'paint-order': 'stroke',
+        'font-size': 14, 'font-weight': 800, class: 'rest-label', 'pointer-events': 'none'
       }, grp);
-      halo.textContent = lm.name;
+      lbl.textContent = shortName;
 
-      const txt = svgEl('text', {
-        x: lm.x, y: labelY, 'text-anchor': 'middle',
-        fill: '#0e1f33',
-        'font-size': lm.isVillage || lm.isPeak ? 12.5 : 10.5,
-        'font-weight': 800
-      }, grp);
-      txt.textContent = lm.name;
-
-      if (lm.isPeak || lm.isVillage) {
-        const sub = svgEl('text', {
-          x: lm.x, y: labelY + 12, 'text-anchor': 'middle',
-          fill: '#3c5268', stroke: '#fff', 'stroke-width': 2.5, 'paint-order': 'stroke',
-          'font-size': 9.5, 'font-weight': 700
-        }, grp);
-        sub.textContent = `${lm.ele} m`;
-      }
+      grp.addEventListener('click', (e) => {
+        if (state.suppressClick) return;
+        e.stopPropagation();
+        showRestaurantSheet(r);
+      });
     });
   }
 
   function applyLayerFilter(layer) {
     state.layer = layer;
+    let activeChip = null;
     document.querySelectorAll('#mapFilters .chip').forEach((c) => {
-      c.classList.toggle('active', c.dataset.layer === layer);
+      const isMatch = c.dataset.layer === layer;
+      c.classList.toggle('active', isMatch);
+      if (isMatch) activeChip = c;
     });
-    const showLifts = layer === 'all' || layer === 'lifts' || layer === 'crowd';
-    const showPistes = layer === 'all' || layer === 'pistes';
-    const showRest = layer === 'all' || layer === 'restaurants';
-    const showCrowd = layer === 'crowd';
+    if (activeChip && typeof activeChip.scrollIntoView === 'function') {
+      activeChip.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
 
-    document.getElementById('layerLifts').style.opacity = showLifts ? '1' : '0.18';
-    document.getElementById('layerPistes').style.opacity = showPistes ? '1' : '0.15';
-    document.getElementById('layerRestaurants').style.opacity = showRest ? '1' : '0.12';
-    document.getElementById('layerCrowd').style.display = showCrowd ? 'inline' : 'none';
+    const lLifts = document.getElementById('layerLifts');
+    const lPistes = document.getElementById('layerPistes');
+    const lRest = document.getElementById('layerRestaurants');
+    const lCrowd = document.getElementById('layerCrowd');
+
+    const isOriginal = layer === 'original';
+    const isAll = layer === 'all';
+    const isLifts = layer === 'lifts';
+    const isPistes = layer === 'pistes';
+    const isRest = layer === 'restaurants';
+    const isCrowd = layer === 'crowd';
+
+    // Lifts layer: show badges in All & Lifts; show highlighted cables only in Lifts
+    lLifts.style.display = (isAll || isLifts) ? 'inline' : 'none';
+    lLifts.querySelectorAll('.lift-line-vis').forEach((el) => {
+      el.style.display = isLifts ? 'inline' : 'none';
+    });
+
+    // Pistes layer: invisible tap targets in All; full colorful routes + badges in Pisten
+    lPistes.style.display = (isAll || isPistes) ? 'inline' : 'none';
+    lPistes.querySelectorAll('.piste-visual').forEach((el) => {
+      el.style.display = isPistes ? 'inline' : 'none';
+    });
+    lPistes.querySelectorAll('.piste-hit-path').forEach((el) => {
+      el.style.pointerEvents = isPistes ? 'stroke' : 'none';
+    });
+
+    // Restaurants layer: compact pins in All; pins + labels in Restaurants
+    lRest.style.display = (isAll || isRest) ? 'inline' : 'none';
+    lRest.querySelectorAll('.rest-label').forEach((el) => {
+      el.style.display = isRest ? 'inline' : 'none';
+    });
+
+    // Crowd bubbles: exclusively in Wartezeit mode
+    lCrowd.style.display = isCrowd ? 'inline' : 'none';
+
+    if (isOriginal) {
+      clearFocusRing();
+    }
   }
 
-  // Detail Sheets
-  function showLiftSheet(lift) {
+  // ---------- FOCUS / CROSS-TAB JUMP TO MAP ----------
+  function clearFocusRing() {
+    clearTimeout(state.focusTimer);
+    const fg = document.getElementById('layerFocus');
+    if (fg) fg.innerHTML = '';
+  }
+
+  function showFocusRing(x, y, label) {
+    clearFocusRing();
+    const fg = document.getElementById('layerFocus');
+    if (!fg) return;
+    svgEl('circle', {
+      cx: x, cy: y, r: 22, fill: 'none', stroke: '#c81e2b', 'stroke-width': 6, class: 'focus-pulse'
+    }, fg);
+    svgEl('circle', {
+      cx: x, cy: y, r: 12, fill: 'rgba(200,30,43,0.22)', stroke: '#ffffff', 'stroke-width': 3
+    }, fg);
+    if (label) {
+      const txt = svgEl('text', {
+        x, y: y - 26, 'text-anchor': 'middle',
+        fill: '#0e1f33', stroke: '#ffffff', 'stroke-width': 5.5, 'paint-order': 'stroke',
+        'font-size': 18, 'font-weight': 800
+      }, fg);
+      txt.textContent = label;
+    }
+    state.focusTimer = setTimeout(clearFocusRing, 4200);
+  }
+
+  function focusOnMap(x, y, opts = {}) {
+    const targetLayer = opts.layer || (state.layer === 'original' ? 'all' : state.layer);
+    switchTab('map');
+    applyLayerFilter(targetLayer);
+    requestAnimationFrame(() => {
+      const { coverScale, maxScale } = getMapMetrics();
+      const targetScale = Math.min(maxScale, Math.max(coverScale * 1.25, opts.scale || 0.72));
+      centerOnPoint(x, y, targetScale, true);
+      showFocusRing(x, y, opts.label || '');
+    });
+  }
+
+  // ---------- DETAIL SHEETS ----------
+  function showLiftSheet(lift, opts = {}) {
     const c = computeLiftCrowd(lift);
     const statusLabel = lift.status === 'open' ? 'Geöffnet' : 'Geschlossen';
     const statusCls = lift.status === 'open' ? 'wait-low' : 'wait-closed';
+    const showMapBtn = opts.fromCrowd || state.tab !== 'map';
     openSheet(
       `${lift.code} · ${lift.name}`,
       `${lift.sub} · ${lift.type}`,
       `
-      <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
         <span class="wait-badge ${statusCls}">${statusLabel}</span>
         <span class="wait-badge ${c.cls} tabular">Wartezeit ca. ${c.waitText}</span>
       </div>
@@ -608,39 +597,67 @@
         <div class="sheet-fact"><div class="sheet-fact-lbl">Bereich</div><div class="sheet-fact-val">${lift.hub}</div></div>
       </div>
       <p style="font-size:13px;line-height:1.45;color:var(--text-muted);margin:10px 0 14px;"><strong>Tipp:</strong> ${lift.tip}</p>
-      <a href="${D.resort.links.webcams}" target="_blank" rel="noopener noreferrer" class="btn-secondary">Live-Webcams öffnen ↗</a>
+      <div class="sheet-actions">
+        ${showMapBtn ? `<button class="btn-primary" id="btnSheetJumpMap" type="button">Auf Pistenplan zeigen →</button>` : ''}
+        <a href="${D.resort.links.webcams}" target="_blank" rel="noopener noreferrer" class="btn-secondary">Live-Webcams öffnen ↗</a>
+      </div>
       `
     );
+    const jumpBtn = document.getElementById('btnSheetJumpMap');
+    if (jumpBtn) {
+      jumpBtn.addEventListener('click', () => {
+        const [lx, ly] = lift.labelPos;
+        focusOnMap(lx, ly, {
+          layer: opts.fromCrowd ? 'crowd' : 'lifts',
+          label: `${lift.code} ${lift.name}`
+        });
+      });
+    }
   }
 
   function showPisteSheet(p) {
-    const levelLabel = p.level === 'blue' ? 'Leicht (Blau)' : p.level === 'red' ? 'Mittel (Rot)' : 'Schwierig (Schwarz)';
-    const badgeStyle = p.level === 'blue' ? 'background:rgba(27,111,224,.14);color:#1b6fe0;' : p.level === 'red' ? 'background:rgba(217,45,58,.14);color:#d92d3a;' : 'background:rgba(24,34,46,.14);color:var(--text);';
+    const levelLabel =
+      p.level === 'blue' ? 'Leicht (Blau)'
+        : p.level === 'red' ? 'Mittel (Rot)'
+          : p.level === 'yellow' ? 'Abfahrtsroute (Gelb)'
+            : 'Schwierig (Schwarz)';
+    const badgeStyle =
+      p.level === 'blue' ? 'background:rgba(27,111,224,.14);color:#1b6fe0;'
+        : p.level === 'red' ? 'background:rgba(217,45,58,.14);color:#d92d3a;'
+          : p.level === 'yellow' ? 'background:rgba(234,179,8,.22);color:#92400e;'
+            : 'background:rgba(24,34,46,.14);color:var(--text);';
+    const prepLabel = p.level === 'yellow' ? 'Unpräpariert (Route)' : 'Präpariert & offen';
+    const noteHtml = p.note
+      ? `<p style="font-size:13px;line-height:1.45;color:var(--text-muted);margin:8px 0 14px;"><strong>Hinweis:</strong> ${p.note}</p>`
+      : '';
     openSheet(
-      `Piste ${p.id} · ${p.name}`,
-      'Skigebiet Flumserberg',
+      `Piste ${p.label || p.id} · ${p.name}`,
+      'Offizieller Pistenplan Flumserberg',
       `
-      <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
         <span class="wait-badge" style="${badgeStyle}">${levelLabel}</span>
         <span class="wait-badge wait-low">Geöffnet</span>
       </div>
       <div class="sheet-facts">
         <div class="sheet-fact"><div class="sheet-fact-lbl">Länge</div><div class="sheet-fact-val tabular">${p.lengthKm.toFixed(1)} km</div></div>
-        <div class="sheet-fact"><div class="sheet-fact-lbl">Status</div><div class="sheet-fact-val">Präpariert &amp; offen</div></div>
+        <div class="sheet-fact"><div class="sheet-fact-lbl">Zustand</div><div class="sheet-fact-val">${prepLabel}</div></div>
       </div>
+      ${noteHtml}
       <a href="${D.resort.links.status}" target="_blank" rel="noopener noreferrer" class="btn-secondary">Offizieller Wintersportbericht ↗</a>
       `
     );
   }
 
   function showRestaurantSheet(r) {
+    const mapBadge = r.mapNo ? `<span class="wait-badge" style="background:var(--surface-subtle);color:var(--text);">Plan-Nr. ${r.mapNo}</span>` : '';
     openSheet(
       r.name,
       `${r.ele} m ü. M. · ${r.tag}`,
       `
-      <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
         <span class="wait-badge wait-low">Geöffnet</span>
         <span class="wait-badge wait-mid">${r.tag}</span>
+        ${mapBadge}
       </div>
       <p style="font-size:13.5px;line-height:1.5;color:var(--text-muted);margin:8px 0 14px;">${r.note}</p>
       <a href="${D.resort.links.restaurants}" target="_blank" rel="noopener noreferrer" class="btn-secondary">Mehr Infos auf flumserberg.ch ↗</a>
@@ -648,43 +665,95 @@
     );
   }
 
-  // ---------- MAP PAN & ZOOM ----------
-  function initMapInteractions() {
+  // ---------- MAP PAN & ZOOM ENGINE (2000 x 1281) ----------
+  function getMapMetrics() {
     const stage = document.getElementById('mapStage');
-    const svg = document.getElementById('pisteSvg');
+    const stageW = stage.clientWidth || 390;
+    const stageH = stage.clientHeight || 560;
+    const fitScale = Math.min(stageW / MAP_W, stageH / MAP_H);
+    const coverScale = Math.max(stageW / MAP_W, stageH / MAP_H);
+    const minScale = fitScale;
+    const maxScale = Math.max(2.6, fitScale * 6.5);
+    return { stage, stageW, stageH, fitScale, coverScale, minScale, maxScale };
+  }
 
-    function updateTransform() {
-      svg.style.transform = `translate(${state.mapTx}px, ${state.mapTy}px) scale(${state.mapScale})`;
+  function clampPan() {
+    const { stageW, stageH } = getMapMetrics();
+    const scaledW = MAP_W * state.mapScale;
+    const scaledH = MAP_H * state.mapScale;
+
+    if (scaledW <= stageW) {
+      state.mapTx = (stageW - scaledW) / 2;
+    } else {
+      state.mapTx = Math.min(0, Math.max(stageW - scaledW, state.mapTx));
     }
 
-    function zoomBy(factor, cx, cy) {
-      const rect = stage.getBoundingClientRect();
-      const px = cx ?? rect.width / 2;
-      const py = cy ?? rect.height / 2;
-      const next = Math.min(3.2, Math.max(1, state.mapScale * factor));
+    if (scaledH <= stageH) {
+      state.mapTy = (stageH - scaledH) / 2;
+    } else {
+      state.mapTy = Math.min(0, Math.max(stageH - scaledH, state.mapTy));
+    }
+  }
+
+  function updateMapTransform(animate = false) {
+    const svg = document.getElementById('pisteSvg');
+    if (!svg) return;
+    svg.classList.toggle('animating', animate);
+    svg.style.transform = `translate3d(${state.mapTx}px, ${state.mapTy}px, 0) scale(${state.mapScale})`;
+  }
+
+  function centerOnPoint(x, y, scale, animate = false) {
+    const { stageW, stageH, minScale, maxScale } = getMapMetrics();
+    state.mapScale = Math.min(maxScale, Math.max(minScale, scale));
+    state.mapTx = stageW / 2 - x * state.mapScale;
+    state.mapTy = stageH / 2 - y * state.mapScale;
+    clampPan();
+    updateMapTransform(animate);
+    state.mapInitialized = true;
+  }
+
+  function resetMapToCore(animate = false) {
+    const { coverScale } = getMapMetrics();
+    const focus = (D.mapConfig && D.mapConfig.initialFocus) || { x: 1050, y: 560 };
+    centerOnPoint(focus.x, focus.y, coverScale, animate);
+  }
+
+  function resetMapToggle() {
+    const { fitScale, coverScale } = getMapMetrics();
+    // Toggle cleanly between full panoramic overview (fitScale) and full-bleed core ski area (coverScale)
+    if (Math.abs(state.mapScale - fitScale) < 0.025 && coverScale > fitScale * 1.05) {
+      resetMapToCore(true);
+    } else {
+      centerOnPoint(MAP_W / 2, MAP_H / 2, fitScale, true);
+    }
+  }
+
+  function initMapInteractions() {
+    const stage = document.getElementById('mapStage');
+
+    function zoomBy(factor, cx, cy, animate = false) {
+      const { stageW, stageH, minScale, maxScale } = getMapMetrics();
+      const px = cx ?? stageW / 2;
+      const py = cy ?? stageH / 2;
+      const next = Math.min(maxScale, Math.max(minScale, state.mapScale * factor));
       const ratio = next / state.mapScale;
       state.mapTx = px - (px - state.mapTx) * ratio;
       state.mapTy = py - (py - state.mapTy) * ratio;
       state.mapScale = next;
       clampPan();
-      updateTransform();
-    }
-
-    function clampPan() {
-      const rect = stage.getBoundingClientRect();
-      const minX = rect.width - rect.width * state.mapScale;
-      const minY = rect.height - rect.height * state.mapScale;
-      state.mapTx = Math.min(0, Math.max(minX, state.mapTx));
-      state.mapTy = Math.min(0, Math.max(minY, state.mapTy));
+      updateMapTransform(animate);
     }
 
     let dragging = false;
     let startX = 0, startY = 0, origTx = 0, origTy = 0;
+    let movedPx = 0;
     let pinchDist = null;
+    let lastTapTime = 0;
 
     stage.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.map-fab-stack') || e.target.closest('.gps-banner')) return;
+      if (e.target.closest('.map-fab-stack') || e.target.closest('.gps-banner') || e.target.closest('.map-legend')) return;
       dragging = true;
+      movedPx = 0;
       startX = e.clientX;
       startY = e.clientY;
       origTx = state.mapTx;
@@ -693,13 +762,43 @@
 
     window.addEventListener('pointermove', (e) => {
       if (!dragging) return;
-      state.mapTx = origTx + (e.clientX - startX);
-      state.mapTy = origTy + (e.clientY - startY);
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      movedPx = Math.max(movedPx, Math.hypot(dx, dy));
+      state.mapTx = origTx + dx;
+      state.mapTy = origTy + dy;
       clampPan();
-      updateTransform();
+      updateMapTransform(false);
     });
 
-    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointerup', () => {
+      if (!dragging) return;
+      dragging = false;
+      if (movedPx > 8) {
+        state.suppressClick = true;
+        setTimeout(() => { state.suppressClick = false; }, 120);
+      }
+    });
+
+    // Double-tap / double-click zoom
+    stage.addEventListener('click', (e) => {
+      if (state.suppressClick) return;
+      if (e.target.closest('.map-fab-stack') || e.target.closest('.gps-banner') || e.target.closest('.map-legend')) return;
+      if (e.target.closest('.lift-item') || e.target.closest('.rest-item') || e.target.closest('.piste-item')) return;
+      const now = Date.now();
+      if (now - lastTapTime < 300) {
+        const rect = stage.getBoundingClientRect();
+        const { coverScale } = getMapMetrics();
+        if (state.mapScale > coverScale * 2.1) {
+          resetMapToCore(true);
+        } else {
+          zoomBy(1.75, e.clientX - rect.left, e.clientY - rect.top, true);
+        }
+        lastTapTime = 0;
+      } else {
+        lastTapTime = now;
+      }
+    });
 
     // Touch pinch zoom for iPhone
     stage.addEventListener('touchstart', (e) => {
@@ -721,7 +820,7 @@
         const rect = stage.getBoundingClientRect();
         const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
         const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
-        zoomBy(d / pinchDist, cx, cy);
+        zoomBy(d / pinchDist, cx, cy, false);
         pinchDist = d;
       }
     }, { passive: true });
@@ -731,25 +830,95 @@
     stage.addEventListener('wheel', (e) => {
       e.preventDefault();
       const rect = stage.getBoundingClientRect();
-      zoomBy(e.deltaY < 0 ? 1.14 : 0.88, e.clientX - rect.left, e.clientY - rect.top);
+      zoomBy(e.deltaY < 0 ? 1.15 : 0.87, e.clientX - rect.left, e.clientY - rect.top, false);
     }, { passive: false });
 
-    document.getElementById('btnZoomIn').addEventListener('click', () => zoomBy(1.3));
-    document.getElementById('btnZoomOut').addEventListener('click', () => zoomBy(0.75));
-    document.getElementById('btnResetMap').addEventListener('click', () => {
-      state.mapScale = 1; state.mapTx = 0; state.mapTy = 0; updateTransform();
-    });
+    document.getElementById('btnZoomIn').addEventListener('click', () => zoomBy(1.38, null, null, true));
+    document.getElementById('btnZoomOut').addEventListener('click', () => zoomBy(0.72, null, null, true));
+    document.getElementById('btnResetMap').addEventListener('click', resetMapToggle);
 
     document.querySelectorAll('#mapFilters .chip').forEach((chip) => {
       chip.addEventListener('click', () => applyLayerFilter(chip.dataset.layer));
     });
+
+    window.addEventListener('resize', () => {
+      if (state.tab === 'map') {
+        clampPan();
+        updateMapTransform(false);
+      }
+    });
+
+    requestAnimationFrame(() => resetMapToCore(false));
   }
 
-  // ---------- GPS TRACKING ----------
+  // ---------- CALIBRATED GPS TRACKING (AFFINE + IDW OVER 18 LANDMARKS) ----------
+  function solve3x3(A, b) {
+    const M = A.map((row, i) => [...row, b[i]]);
+    for (let i = 0; i < 3; i++) {
+      let maxRow = i;
+      for (let r = i + 1; r < 3; r++) {
+        if (Math.abs(M[r][i]) > Math.abs(M[maxRow][i])) maxRow = r;
+      }
+      [M[i], M[maxRow]] = [M[maxRow], M[i]];
+      const piv = M[i][i] || 1e-12;
+      for (let c = i; c < 4; c++) M[i][c] /= piv;
+      for (let r = 0; r < 3; r++) {
+        if (r === i) continue;
+        const f = M[r][i];
+        for (let c = i; c < 4; c++) M[r][c] -= f * M[i][c];
+      }
+    }
+    return [M[0][3], M[1][3], M[2][3]];
+  }
+
+  const gpsCalibration = (function buildGpsCalibration() {
+    const pts = D.landmarks;
+    const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    const bx = [0, 0, 0];
+    const by = [0, 0, 0];
+    pts.forEach((p) => {
+      const v = [1, p.lat, p.lon];
+      for (let i = 0; i < 3; i++) {
+        bx[i] += v[i] * p.x;
+        by[i] += v[i] * p.y;
+        for (let j = 0; j < 3; j++) A[i][j] += v[i] * v[j];
+      }
+    });
+    const cx = solve3x3(A, bx);
+    const cy = solve3x3(A, by);
+    const residuals = pts.map((p) => ({
+      lat: p.lat,
+      lon: p.lon,
+      x: p.x,
+      y: p.y,
+      rx: p.x - (cx[0] + cx[1] * p.lat + cx[2] * p.lon),
+      ry: p.y - (cy[0] + cy[1] * p.lat + cy[2] * p.lon)
+    }));
+    return { cx, cy, residuals };
+  })();
+
   function latLonToSvg(lat, lon) {
-    const b = D.mapBounds;
-    const x = ((b.lonEast - lon) / (b.lonEast - b.lonWest)) * 1000;
-    const y = ((lat - b.latSouth) / (b.latNorth - b.latSouth)) * 820;
+    const { cx, cy, residuals } = gpsCalibration;
+    const cosLat = Math.cos((47.08 * Math.PI) / 180);
+    let wSum = 0;
+    let rxSum = 0;
+    let rySum = 0;
+
+    for (const p of residuals) {
+      const dLat = lat - p.lat;
+      const dLon = (lon - p.lon) * cosLat;
+      const d2 = dLat * dLat + dLon * dLon;
+      if (d2 < 1e-10) return { x: p.x, y: p.y };
+      const w = 1 / (d2 + 1.5e-6);
+      wSum += w;
+      rxSum += w * p.rx;
+      rySum += w * p.ry;
+    }
+
+    const baseX = cx[0] + cx[1] * lat + cx[2] * lon;
+    const baseY = cy[0] + cy[1] * lat + cy[2] * lon;
+    const x = Math.max(0, Math.min(MAP_W, baseX + rxSum / wSum));
+    const y = Math.max(0, Math.min(MAP_H, baseY + rySum / wSum));
     return { x, y };
   }
 
@@ -767,11 +936,10 @@
     const g = document.getElementById('layerGps');
     g.style.display = 'inline';
     g.innerHTML = '';
-    svgEl('circle', { cx: x, cy: y, r: 10, fill: '#2d7ff9', class: 'gps-pulse' }, g);
-    svgEl('circle', { cx: x, cy: y, r: 14, fill: 'rgba(45,127,249,0.22)' }, g);
-    svgEl('circle', { cx: x, cy: y, r: 7.5, fill: '#2d7ff9', stroke: '#ffffff', 'stroke-width': 2.6 }, g);
+    svgEl('circle', { cx: x, cy: y, r: 16, fill: '#2d7ff9', class: 'gps-pulse' }, g);
+    svgEl('circle', { cx: x, cy: y, r: 24, fill: 'rgba(45,127,249,0.24)' }, g);
+    svgEl('circle', { cx: x, cy: y, r: 13, fill: '#2d7ff9', stroke: '#ffffff', 'stroke-width': 4.2 }, g);
 
-    // Find nearest landmark
     let nearest = D.landmarks[0];
     let bestD = Infinity;
     D.landmarks.forEach((lm) => {
@@ -853,16 +1021,12 @@
     document.getElementById('gpsBanner').classList.add('visible');
     document.getElementById('gpsBannerTitle').textContent = 'Demo-GPS (Tannenboden → Leist)';
 
-    const route = [
-      { x: 545, y: 615 },
-      { x: 555, y: 470 },
-      { x: 580, y: 320 },
-      { x: 595, y: 170 },
-      { x: 745, y: 285 },
-      { x: 835, y: 120 }
-    ];
+    const routeIds = ['tannenboden', 'chruez', 'stelli', 'maschgenkamm', 'grueb', 'leist'];
+    const route = routeIds.map((id) => getLandmark(id)).filter(Boolean);
     state.gpsDemoStep = 0;
     drawGpsDot(route[0].x, route[0].y, 'Simuliert');
+    centerOnPoint(route[0].x, route[0].y, Math.max(state.mapScale, getMapMetrics().coverScale), true);
+
     clearInterval(state.gpsDemoTimer);
     state.gpsDemoTimer = setInterval(() => {
       state.gpsDemoStep = (state.gpsDemoStep + 1) % route.length;
@@ -1062,6 +1226,16 @@
     document.getElementById('btnRefreshWeather').addEventListener('click', () => {
       fetchLiveWeather(state.weatherStation);
     });
+    const weatherMapBtn = document.getElementById('btnWeatherOnMap');
+    if (weatherMapBtn) {
+      weatherMapBtn.addEventListener('click', () => {
+        const st = D.weatherStations.find((s) => s.id === state.weatherStation);
+        const lm = st && getLandmark(st.landmarkId);
+        if (lm) {
+          focusOnMap(lm.x, lm.y, { layer: 'all', label: `${lm.name} ${lm.ele} m` });
+        }
+      });
+    }
     fetchLiveWeather('berg');
   }
 
@@ -1124,11 +1298,9 @@
   // ---------- INIT ----------
   function init() {
     initTabs();
-    renderTerrain();
     renderPistes();
     renderLifts();
     renderRestaurants();
-    renderLandmarks();
     applyLayerFilter('all');
     initMapInteractions();
     document.getElementById('btnGps').addEventListener('click', toggleGps);

@@ -9,13 +9,14 @@
   <!-- iPhone Safari PWA Meta Tags -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Flumserberg" />
-  <meta name="theme-color" content="#0E1F33" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#132235" media="(prefers-color-scheme: dark)" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
@@ -40,7 +41,7 @@
       <section class="view view-map active" id="view-map" aria-label="Pistenplan">
         <div class="map-toolbar" id="mapFilters">
           <button class="chip active" data-layer="all">Alle</button>
-          <button class="chip" data-layer="terrain">Gelände</button>
+          <button class="chip" data-layer="original">Original</button>
           <button class="chip" data-layer="lifts">Lifte</button>
           <button class="chip" data-layer="pistes">Pisten</button>
           <button class="chip" data-layer="restaurants">Restaurants</button>
@@ -56,36 +57,19 @@
             <button class="btn-tiny" id="gpsDemoBtn">Demo-GPS</button>
           </div>
 
-          <svg id="pisteSvg" class="map-svg" viewBox="0 0 1000 820" preserveAspectRatio="xMidYMid meet" aria-label="Interaktiver Pistenplan Flumserberg">
-            <defs>
-              <linearGradient id="snowGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#f7fafd" />
-                <stop offset="48%" stop-color="#e4eef7" />
-                <stop offset="82%" stop-color="#d2e2ef" />
-                <stop offset="100%" stop-color="#c3d7e7" />
-              </linearGradient>
-              <linearGradient id="lakeGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="#5d9fd0" />
-                <stop offset="100%" stop-color="#8ec1e6" />
-              </linearGradient>
-              <linearGradient id="ridgeShadow" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stop-color="rgba(19,43,69,0.16)" />
-                <stop offset="100%" stop-color="rgba(19,43,69,0.02)" />
-              </linearGradient>
-            </defs>
-
-            <!-- Terrain layer (always rendered, enhanced in terrain mode) -->
-            <g id="layerTerrain"></g>
-            <!-- Pistes layer -->
+          <svg id="pisteSvg" class="map-svg" viewBox="0 0 2000 1281" preserveAspectRatio="none" aria-label="Interaktiver Pistenplan Flumserberg">
+            <!-- Official Flumserberg Panorama Piste Map (1:1 high-res base) -->
+            <image id="mapBaseImg" href="./assets/pistenplan-flumserberg.jpg" x="0" y="0" width="2000" height="1281" preserveAspectRatio="none" />
+            <!-- Interactive Pistes layer -->
             <g id="layerPistes"></g>
-            <!-- Lifts layer -->
+            <!-- Interactive Lifts layer -->
             <g id="layerLifts"></g>
+            <!-- Interactive Restaurants layer -->
+            <g id="layerRestaurants"></g>
             <!-- Crowd wait-time bubbles -->
             <g id="layerCrowd"></g>
-            <!-- Restaurants layer -->
-            <g id="layerRestaurants"></g>
-            <!-- Landmarks & Peaks -->
-            <g id="layerLandmarks"></g>
+            <!-- Cross-tab focus highlight ring -->
+            <g id="layerFocus"></g>
             <!-- GPS User Marker -->
             <g id="layerGps" style="display:none;"></g>
           </svg>
@@ -99,7 +83,7 @@
             </button>
             <button class="map-fab" id="btnZoomIn" title="Vergrössern" aria-label="Vergrössern">+</button>
             <button class="map-fab" id="btnZoomOut" title="Verkleinern" aria-label="Verkleinern">−</button>
-            <button class="map-fab" id="btnResetMap" title="Ansicht zurücksetzen" aria-label="Ansicht zurücksetzen">
+            <button class="map-fab" id="btnResetMap" title="Gesamtansicht" aria-label="Gesamtansicht">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
                 <path d="M3 3v5h5"></path>
@@ -113,9 +97,10 @@
               <span class="legend-item"><span class="swatch" style="background:var(--piste-blue)"></span>Blau</span>
               <span class="legend-item"><span class="swatch" style="background:var(--piste-red)"></span>Rot</span>
               <span class="legend-item"><span class="swatch" style="background:var(--piste-black)"></span>Schwarz</span>
+              <span class="legend-item"><span class="swatch" style="background:var(--piste-yellow)"></span>Route</span>
               <span class="legend-item"><span class="swatch" style="background:var(--brand);height:3px;border-top:1px dashed #fff"></span>Lift</span>
             </div>
-            <span style="font-size:10px;white-space:nowrap;">Schema · ohne Gewähr</span>
+            <span style="font-size:10px;white-space:nowrap;">Originalplan</span>
           </div>
         </div>
       </section>
@@ -123,10 +108,10 @@
       <!-- TAB 2: WETTER -->
       <section class="view" id="view-weather" aria-label="Wetter">
         <div class="view-pad">
-          <div class="segmented" id="weatherStations">
-            <button class="active" data-station="berg">Maschgenkamm 2018 m</button>
-            <button data-station="mitte">Prodalp 1576 m</button>
-            <button data-station="tal">Tannenboden 1396 m</button>
+          <div class="segmented segmented-2line" id="weatherStations">
+            <button class="active" data-station="berg"><span>Maschgenkamm</span><small>2020 m</small></button>
+            <button data-station="mitte"><span>Prodalp</span><small>1576 m</small></button>
+            <button data-station="tal"><span>Tannenboden</span><small>1400 m</small></button>
           </div>
 
           <div class="card weather-hero">
@@ -134,7 +119,8 @@
               <div>
                 <div class="weather-temp tabular" id="wTemp">–2°</div>
                 <div class="weather-cond" id="wCond">Leicht bewölkt · Gute Sicht</div>
-                <div class="weather-meta" id="wMeta">Maschgenkamm (2018 m) · Gefühlt –6°</div>
+                <div class="weather-meta" id="wMeta">Maschgenkamm (2020 m) · Gefühlt –6°</div>
+                <button class="weather-map-btn" id="btnWeatherOnMap" type="button">Auf Pistenplan zeigen →</button>
               </div>
               <div class="weather-icon-lg" id="wIcon">⛅</div>
             </div>
@@ -162,11 +148,11 @@
             <div class="snow-grid">
               <div class="snow-box">
                 <div class="snow-num tabular">80 cm</div>
-                <div class="snow-lbl">Berg (2018 m)</div>
+                <div class="snow-lbl">Berg (2020 m)</div>
               </div>
               <div class="snow-box">
                 <div class="snow-num tabular">45 cm</div>
-                <div class="snow-lbl">Tal (1396 m)</div>
+                <div class="snow-lbl">Tal (1400 m)</div>
               </div>
               <div class="snow-box">
                 <div class="snow-num tabular">61/65</div>
@@ -391,7 +377,7 @@
     </div>
   </div>
 
-  <script src="./data.js?v=3"></script>
-  <script src="./app.js?v=3"></script>
+  <script src="./data.js?v=4"></script>
+  <script src="./app.js?v=4"></script>
 </body>
 </html>

@@ -6,10 +6,10 @@ Inoffizielle, private Web-App für das Skigebiet Flumserberg (Schweiz), optimier
 https://rschmid1315.github.io/flumserberg-ski/
 
 ## Funktionen
-- **Pistenplan:** Schematische Geländekarte (korrekte Ausrichtung: Prodkamm/Tannenheim links, Maschgenkamm/Tannenboden mittig, Leist/Seebenalp/Walensee rechts), 17 Bahnen, Pisten, Restaurants, Wartezeit-Overlay & GPS-Ortung
-- **Wetter:** Maschgenkamm / Prodalp / Tannenboden, Schneebericht, Stunden- und 7-Tage-Vorhersage (Live via Open-Meteo mit Offline-Fallback)
+- **Pistenplan:** Offizieller Flumserberg-Pistenplan 1:1 in hoher Auflösung mit interaktiven Overlays für alle 17 Bahnen, Pisten & Skirouten, Restaurants, Wartezeit-Bubbles, Originalansicht sowie kalibrierter GPS-Ortung
+- **Wetter:** Maschgenkamm (2020 m) / Prodalp (1576 m) / Tannenboden (1400 m), Schneebericht, Direkt-Sprung auf den Pistenplan, Stunden- und 7-Tage-Vorhersage (Live via Open-Meteo mit Offline-Fallback)
 - **Preise:** Offizielle Winter-2026/27-Tarife (CHF), Tageskarten-Rechner & Direktlinks zum Flumserberg-Webshop
-- **Auslastung:** Smart-Prognose nach Uhrzeit/Wochentag + Direktlinks zu den offiziellen Live-Webcams
+- **Auslastung:** Smart-Prognose nach Uhrzeit/Wochentag mit Sprung zur Bahn auf dem Pistenplan + Direktlinks zu den offiziellen Live-Webcams
 - **Notfallnummern & Disclaimer:** Über den roten `SOS`-Button jederzeit 1 Tap entfernt (`+41 81 720 15 19`, `144`, `1414`, `112`)
 
 ## Installation auf dem iPhone
