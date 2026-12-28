@@ -577,18 +577,65 @@
   }
 
   // ---------- DETAIL SHEETS ----------
+  function showLegendSheet() {
+    const routes = [
+      { label: 'Leichte Piste', style: 'background:#1b6fe0;' },
+      { label: 'Mittelschwere Piste', style: 'background:#d92d3a;' },
+      { label: 'Schwere Piste', style: 'background:#18222e;' },
+      { label: 'Abfahrtsroute', style: 'background:#eab308;' },
+      { label: 'Schlittelpiste', style: 'background:#8b2671;' },
+      { label: 'Winterwanderweg', style: 'background:repeating-linear-gradient(90deg,#c8507a 0 6px,transparent 6px 10px);' },
+      { label: 'Schneeschuhroute', style: 'background:repeating-linear-gradient(90deg,#d84b76 0 3px,transparent 3px 6px);' },
+      { label: 'Langlauf (Skat./Kl.)', style: 'background:#1c7c8c;' },
+      { label: 'Skitourenroute', style: 'background:repeating-linear-gradient(90deg,#c9643b 0 4px,transparent 4px 7px);' },
+      { label: 'Beleuchtete Piste', style: 'background:#eab308;box-shadow:0 0 0 1px #18222e;' }
+    ];
+    const routeHtml = routes
+      .map(
+        (r) => `
+      <div class="legend-route-item">
+        <span class="legend-swatch-line" style="${r.style}"></span>
+        <span>${r.label}</span>
+      </div>`
+      )
+      .join('');
+
+    openSheet(
+      'Legende · Was befindet sich wo?',
+      'Offizielle Pistenplan-Legende Flumserberg',
+      `
+      <div class="legend-sheet-scroll">
+        <img src="./assets/pistenplan-legende.jpg" alt="Offizielle Legende Flumserberg Pistenplan" class="legend-sheet-img" />
+      </div>
+      <div class="legend-scroll-hint">← Nach links/rechts wischen für alle Symbole &amp; Anlagen →</div>
+      <div class="legend-route-grid">${routeHtml}</div>
+      <div class="legend-footnotes">
+        <div><strong>¹ Fussgängertransport:</strong> A1, A2, B1, B2, B8, C1, C2</div>
+        <div><strong>² Schlittentransport:</strong> A1, A2, C1 sowie B1 &amp; B8 (nur Kleinkinder)</div>
+        <div style="margin-top:4px;"><strong>⚠ Gelb/Schwarz gestrichelt:</strong> Achtung – keine Abfahrtspiste, Absturzgefahr!</div>
+      </div>
+      `
+    );
+  }
+
   function showLiftSheet(lift, opts = {}) {
     const c = computeLiftCrowd(lift);
     const statusLabel = lift.status === 'open' ? 'Geöffnet' : 'Geschlossen';
     const statusCls = lift.status === 'open' ? 'wait-low' : 'wait-closed';
     const showMapBtn = opts.fromCrowd || state.tab !== 'map';
+    const transportBadges = [
+      lift.pedestrian ? `<span class="wait-badge" style="background:var(--surface-subtle);color:var(--text);">🚶 Fussgänger</span>` : '',
+      lift.sled ? `<span class="wait-badge" style="background:var(--surface-subtle);color:var(--text);">🛷 Schlitten${lift.sled !== 'Ja' ? ` (${lift.sled})` : ''}</span>` : ''
+    ].filter(Boolean).join('');
+
     openSheet(
       `${lift.code} · ${lift.name}`,
       `${lift.sub} · ${lift.type}`,
       `
-      <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+      <div style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
         <span class="wait-badge ${statusCls}">${statusLabel}</span>
         <span class="wait-badge ${c.cls} tabular">Wartezeit ca. ${c.waitText}</span>
+        ${transportBadges}
       </div>
       <div class="sheet-facts">
         <div class="sheet-fact"><div class="sheet-fact-lbl">Höhe</div><div class="sheet-fact-val tabular">${lift.eleFrom} → ${lift.eleTo} m</div></div>
@@ -1305,6 +1352,19 @@
     initMapInteractions();
     document.getElementById('btnGps').addEventListener('click', toggleGps);
     document.getElementById('gpsDemoBtn').addEventListener('click', startDemoGps);
+    const legendBar = document.getElementById('mapLegendBar');
+    if (legendBar) {
+      legendBar.addEventListener('click', (e) => {
+        e.stopPropagation();
+        showLegendSheet();
+      });
+      legendBar.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          showLegendSheet();
+        }
+      });
+    }
 
     initWeather();
     initPrices();

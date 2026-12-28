@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="manifest" href="./manifest.json" />
-  <link rel="stylesheet" href="./styles.css?v=4" />
+  <link rel="stylesheet" href="./styles.css?v=5" />
 </head>
 <body>
   <div class="app-shell">
@@ -91,8 +91,8 @@
             </button>
           </div>
 
-          <!-- Compact Legend -->
-          <div class="map-legend">
+          <!-- Compact Legend (tap to open full official legend) -->
+          <div class="map-legend" id="mapLegendBar" role="button" tabindex="0" aria-label="Vollständige Pistenplan-Legende öffnen">
             <div class="legend-items">
               <span class="legend-item"><span class="swatch" style="background:var(--piste-blue)"></span>Blau</span>
               <span class="legend-item"><span class="swatch" style="background:var(--piste-red)"></span>Rot</span>
@@ -100,7 +100,7 @@
               <span class="legend-item"><span class="swatch" style="background:var(--piste-yellow)"></span>Route</span>
               <span class="legend-item"><span class="swatch" style="background:var(--brand);height:3px;border-top:1px dashed #fff"></span>Lift</span>
             </div>
-            <span style="font-size:10px;white-space:nowrap;">Originalplan</span>
+            <span class="legend-open-pill">Legende ⓘ</span>
           </div>
         </div>
       </section>
@@ -377,7 +377,7 @@
     </div>
   </div>
 
-  <script src="./data.js?v=4"></script>
-  <script src="./app.js?v=4"></script>
+  <script src="./data.js?v=5"></script>
+  <script src="./app.js?v=5"></script>
 </body>
 </html>

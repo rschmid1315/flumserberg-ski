@@ -85,6 +85,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'A1', name: 'SeeJet Sektion 1', sub: 'Unterterzen – Oberterzen', type: '8er-Gondelbahn',
       status: 'open', capacity: 2400, eleFrom: 425, eleTo: 665, lengthM: 1750,
+      pedestrian: true, sled: 'Ja',
       path: [[1915, 1170], [1845, 1084]], labelPos: [1870, 1118], crowdPos: [1842, 1185],
       baseLoad: 0.72, hub: 'Talzubringer',
       tip: 'Direkt beim SBB-Bahnhof Unterterzen – zwischen 08:30 und 09:45 meist viel los.'
@@ -92,6 +93,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'A2', name: 'SeeJet Sektion 2', sub: 'Oberterzen – Tannenboden', type: '8er-Gondelbahn',
       status: 'open', capacity: 2400, eleFrom: 665, eleTo: 1400, lengthM: 1850,
+      pedestrian: true, sled: 'Ja',
       path: [[1845, 1084], [1485, 958], [1154, 926]], labelPos: [1562, 987], crowdPos: [1786, 1058],
       baseLoad: 0.70, hub: 'Talzubringer',
       tip: 'Bei Anfahrt via Oberterzen um 09:00 mit Wartezeiten rechnen.'
@@ -99,6 +101,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'B1', name: 'BergJet', sub: 'Tannenboden – Maschgenkamm', type: '8er-Gondelbahn',
       status: 'open', capacity: 2400, eleFrom: 1400, eleTo: 2020, lengthM: 3205,
+      pedestrian: true, sled: 'Nur Kleinkinder',
       path: [[1114, 902], [1325, 314]], labelPos: [1211, 646], crowdPos: [1052, 858],
       baseLoad: 0.88, hub: 'Hauptachse',
       tip: 'Beliebteste Bahn am Berg. Alternative bei Stau: Chrüz (B2) → Stelli (B3) oder Prodalp-Express (C1).'
@@ -106,6 +109,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'B2', name: 'Chrüz', sub: 'Tannenboden – Chrüz', type: '4er-Sesselbahn',
       status: 'open', capacity: 2000, eleFrom: 1400, eleTo: 1600, lengthM: 940,
+      pedestrian: true, sled: null,
       path: [[1150, 898], [1148, 668]], labelPos: [1149, 690], crowdPos: [1222, 868],
       baseLoad: 0.56, hub: 'Tannenboden',
       tip: 'Gute Alternative zum BergJet für den Einstieg ins Gebiet.'
@@ -113,6 +117,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'B3', name: 'Stelli', sub: 'Chrüz – Stelli', type: '4er-Sesselbahn',
       status: 'open', capacity: 1800, eleFrom: 1600, eleTo: 1940, lengthM: 1535,
+      pedestrian: false, sled: null,
       path: [[1030, 675], [1452, 495]], labelPos: [1333, 545], crowdPos: [1032, 708],
       baseLoad: 0.52, hub: 'Mittelstation',
       tip: 'Meist deutlich kürzere Schlangen als beim BergJet.'
@@ -120,6 +125,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'B4', name: 'Arve', sub: 'Arve – Maschgenkamm', type: '4er-Sesselbahn',
       status: 'open', capacity: 2000, eleFrom: 1698, eleTo: 2020, lengthM: 969,
+      pedestrian: false, sled: null,
       path: [[1152, 577], [1313, 314]], labelPos: [1234, 460], crowdPos: [1152, 550],
       baseLoad: 0.55, hub: 'Maschgenkamm',
       tip: 'Schnelle Wiederholungsbahn auf der Arve-Seite.'
@@ -127,6 +133,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'B5', name: 'Seeben', sub: 'Seeben – Stelli', type: '6er-Sesselbahn',
       status: 'open', capacity: 2400, eleFrom: 1622, eleTo: 1940, lengthM: 1120,
+      pedestrian: false, sled: null,
       path: [[1698, 616], [1442, 540]], labelPos: [1526, 564], crowdPos: [1686, 586],
       baseLoad: 0.42, hub: 'Seeben',
       tip: 'Moderne 6er-Sesselbahn – Geheimtipp bei Andrang mit oft kurzen Wartezeiten.'
@@ -134,6 +141,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'B7', name: 'Leist', sub: 'Grueb – Leist', type: '6er-Sesselbahn',
       status: 'open', capacity: 2400, eleFrom: 1845, eleTo: 2222, lengthM: 1320,
+      pedestrian: false, sled: null,
       path: [[1629, 344], [1394, 123]], labelPos: [1500, 223], crowdPos: [1645, 310],
       baseLoad: 0.74, hub: 'Gipfel',
       tip: 'Höchster Punkt (2222 m) – bei Sonnenschein um 10:30–14:00 beliebt.'
@@ -141,6 +149,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'B8', name: 'Panüöl', sub: 'Panüöl – Maschgenkamm', type: '6er-Sesselbahn',
       status: 'open', capacity: 2400, eleFrom: 1800, eleTo: 2020, lengthM: 924,
+      pedestrian: true, sled: 'Nur Kleinkinder',
       path: [[856, 383], [1302, 304]], labelPos: [1082, 344], crowdPos: [845, 412],
       baseLoad: 0.48, hub: 'Panüöl',
       tip: 'Sonnige Südseite mit 6er-Sesselbahn, ruhiger als der BergJet.'
@@ -148,6 +157,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'B9', name: 'Plattis', sub: 'Panüöl – Plattis', type: 'Skilift',
       status: 'open', capacity: 900, eleFrom: 1800, eleTo: 1810, lengthM: 356,
+      pedestrian: false, sled: null,
       path: [[884, 310], [744, 317]], labelPos: [825, 314], crowdPos: [894, 282],
       baseLoad: 0.30, hub: 'Panüöl',
       tip: 'Verbindungslift von Panüöl Richtung Plattis und Pisten 38/39/43a.'
@@ -155,13 +165,15 @@ const FLUMSERBERG_DATA = {
     {
       code: 'C1', name: 'Prodalp-Express', sub: 'Tannenheim – Prodalp', type: '12er-Gondelbahn',
       status: 'open', capacity: 2800, eleFrom: 1220, eleTo: 1576, lengthM: 1387,
+      pedestrian: true, sled: 'Ja',
       path: [[228, 1003], [376, 777]], labelPos: [318, 868], crowdPos: [204, 968],
       baseLoad: 0.78, hub: 'Talzubringer',
-      tip: 'Hohe Kapazität (12er-Gondel), trotz Morgen-Andrang meist flüssig.'
+      tip: 'Hohe Kapazität (12er-Gondel), trotz Morgen-Andrang meist flüssig. Ideal auch für Schlittler.'
     },
     {
       code: 'C2', name: 'Prodkamm', sub: 'Prodalp – Prodkamm', type: '8er-Sesselbahn',
       status: 'open', capacity: 3600, eleFrom: 1576, eleTo: 1939, lengthM: 1703,
+      pedestrian: true, sled: null,
       path: [[386, 775], [906, 474]], labelPos: [620, 646], crowdPos: [364, 742],
       baseLoad: 0.80, hub: 'Hauptachse',
       tip: '8er-Sessel mit Sitzheizung und riesiger Kapazität – Schlange baut sich schnell ab.'
@@ -169,6 +181,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'C3', name: 'Twärchamm', sub: 'Chrüz – Twärchamm', type: '4er-Sesselbahn',
       status: 'open', capacity: 1600, eleFrom: 1600, eleTo: 1820, lengthM: 940,
+      pedestrian: false, sled: null,
       path: [[1054, 622], [863, 567]], labelPos: [944, 591], crowdPos: [1062, 590],
       baseLoad: 0.35, hub: 'Chrüz / Prodkamm',
       tip: 'Verbindet die Chrüz-Seite Richtung Twärchamm & Prodalp – meist sehr ruhig.'
@@ -176,6 +189,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'D1', name: 'Tannenboden', sub: 'Übungslift Tannenboden', type: 'Skilift',
       status: 'open', capacity: 720, eleFrom: 1400, eleTo: 1460, lengthM: 320,
+      pedestrian: false, sled: null,
       path: [[864, 954], [791, 866]], labelPos: [814, 900], crowdPos: [860, 982],
       baseLoad: 0.44, hub: 'Beginner',
       tip: 'Übungslift für Anfänger und Skischulen an der Piste 13.'
@@ -183,6 +197,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'D2', name: 'Schwammkopf', sub: 'Übungslift Tannenboden', type: 'Skilift',
       status: 'open', capacity: 750, eleFrom: 1400, eleTo: 1480, lengthM: 390,
+      pedestrian: false, sled: null,
       path: [[956, 940], [872, 830]], labelPos: [916, 888], crowdPos: [978, 964],
       baseLoad: 0.38, hub: 'Beginner',
       tip: 'Ruhiger Übungslift an der blauen Piste 14.'
@@ -190,6 +205,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'D3', name: 'Madils', sub: 'Übungslift Alp Tannenboden', type: 'Skilift',
       status: 'open', capacity: 700, eleFrom: 1395, eleTo: 1470, lengthM: 310,
+      pedestrian: false, sled: null,
       path: [[682, 898], [772, 864]], labelPos: [736, 878], crowdPos: [656, 872],
       baseLoad: 0.28, hub: 'Beginner',
       tip: 'Kaum Wartezeit, ideal für Kinder & Familien bei Madils (Piste 15).'
@@ -197,6 +213,7 @@ const FLUMSERBERG_DATA = {
     {
       code: 'D4', name: 'Mittenwald', sub: 'Skilift Mittenwald', type: 'Skilift',
       status: 'closed', capacity: 680, eleFrom: 1275, eleTo: 1360, lengthM: 280,
+      pedestrian: false, sled: null,
       path: [[432, 976], [572, 880]], labelPos: [516, 920], crowdPos: [432, 948],
       baseLoad: 0.0, hub: 'Beginner',
       tip: 'Derzeit geschlossen – Beginner weichen auf Tannenboden (D1–D3) aus.'
