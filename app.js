@@ -898,74 +898,87 @@
     requestAnimationFrame(() => resetMapToCore(false));
   }
 
-  // ---------- CALIBRATED GPS TRACKING (AFFINE + IDW OVER 18 LANDMARKS) ----------
-  function solve3x3(A, b) {
+  // ---------- CALIBRATED GPS TRACKING (THIN-PLATE SPLINE OVER LANDMARKS + ANCHORS) ----------
+  function solveLinearSystem(A, b) {
+    const n = b.length;
     const M = A.map((row, i) => [...row, b[i]]);
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < n; i++) {
       let maxRow = i;
-      for (let r = i + 1; r < 3; r++) {
+      for (let r = i + 1; r < n; r++) {
         if (Math.abs(M[r][i]) > Math.abs(M[maxRow][i])) maxRow = r;
       }
       [M[i], M[maxRow]] = [M[maxRow], M[i]];
-      const piv = M[i][i] || 1e-12;
-      for (let c = i; c < 4; c++) M[i][c] /= piv;
-      for (let r = 0; r < 3; r++) {
+      const piv = Math.abs(M[i][i]) > 1e-18 ? M[i][i] : 1e-18;
+      for (let c = i; c <= n; c++) M[i][c] /= piv;
+      for (let r = 0; r < n; r++) {
         if (r === i) continue;
         const f = M[r][i];
-        for (let c = i; c < 4; c++) M[r][c] -= f * M[i][c];
+        if (f === 0) continue;
+        for (let c = i; c <= n; c++) M[r][c] -= f * M[i][c];
       }
     }
-    return [M[0][3], M[1][3], M[2][3]];
+    return M.map((row) => row[n]);
+  }
+
+  function tpsKernel(r2) {
+    return r2 < 1e-18 ? 0 : r2 * Math.log(r2);
   }
 
   const gpsCalibration = (function buildGpsCalibration() {
-    const pts = D.landmarks;
-    const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
-    const bx = [0, 0, 0];
-    const by = [0, 0, 0];
-    pts.forEach((p) => {
-      const v = [1, p.lat, p.lon];
-      for (let i = 0; i < 3; i++) {
-        bx[i] += v[i] * p.x;
-        by[i] += v[i] * p.y;
-        for (let j = 0; j < 3; j++) A[i][j] += v[i] * v[j];
+    const pts = [...D.landmarks, ...(D.gpsAnchors || [])];
+    const n = pts.length;
+    const cosLat = Math.cos((47.08 * Math.PI) / 180);
+    const lat0 = pts.reduce((s, p) => s + p.lat, 0) / n;
+    const lon0 = pts.reduce((s, p) => s + p.lon, 0) / n;
+    const reg = 1e-5; // leichte Glättung gegen lokale Knicke der handgezeichneten Panoramakarte
+
+    const uPts = pts.map((p) => [p.lat - lat0, (p.lon - lon0) * cosLat]);
+    const dim = n + 3;
+    const M = Array.from({ length: dim }, () => new Array(dim).fill(0));
+
+    for (let i = 0; i < n; i++) {
+      for (let j = 0; j < n; j++) {
+        if (i === j) {
+          M[i][j] = reg;
+        } else {
+          const du = uPts[i][0] - uPts[j][0];
+          const dv = uPts[i][1] - uPts[j][1];
+          M[i][j] = tpsKernel(du * du + dv * dv);
+        }
       }
-    });
-    const cx = solve3x3(A, bx);
-    const cy = solve3x3(A, by);
-    const residuals = pts.map((p) => ({
-      lat: p.lat,
-      lon: p.lon,
-      x: p.x,
-      y: p.y,
-      rx: p.x - (cx[0] + cx[1] * p.lat + cx[2] * p.lon),
-      ry: p.y - (cy[0] + cy[1] * p.lat + cy[2] * p.lon)
-    }));
-    return { cx, cy, residuals };
+      M[i][n] = 1;
+      M[n][i] = 1;
+      M[i][n + 1] = uPts[i][0];
+      M[n + 1][i] = uPts[i][0];
+      M[i][n + 2] = uPts[i][1];
+      M[n + 2][i] = uPts[i][1];
+    }
+
+    const vx = [...pts.map((p) => p.x), 0, 0, 0];
+    const vy = [...pts.map((p) => p.y), 0, 0, 0];
+    const wx = solveLinearSystem(M, vx);
+    const wy = solveLinearSystem(M, vy);
+
+    return { n, lat0, lon0, cosLat, uPts, wx, wy };
   })();
 
   function latLonToSvg(lat, lon) {
-    const { cx, cy, residuals } = gpsCalibration;
-    const cosLat = Math.cos((47.08 * Math.PI) / 180);
-    let wSum = 0;
-    let rxSum = 0;
-    let rySum = 0;
+    const { n, lat0, lon0, cosLat, uPts, wx, wy } = gpsCalibration;
+    const u0 = lat - lat0;
+    const u1 = (lon - lon0) * cosLat;
+    let sx = wx[n] + wx[n + 1] * u0 + wx[n + 2] * u1;
+    let sy = wy[n] + wy[n + 1] * u0 + wy[n + 2] * u1;
 
-    for (const p of residuals) {
-      const dLat = lat - p.lat;
-      const dLon = (lon - p.lon) * cosLat;
-      const d2 = dLat * dLat + dLon * dLon;
-      if (d2 < 1e-10) return { x: p.x, y: p.y };
-      const w = 1 / (d2 + 1.5e-6);
-      wSum += w;
-      rxSum += w * p.rx;
-      rySum += w * p.ry;
+    for (let i = 0; i < n; i++) {
+      const du = u0 - uPts[i][0];
+      const dv = u1 - uPts[i][1];
+      const k = tpsKernel(du * du + dv * dv);
+      sx += wx[i] * k;
+      sy += wy[i] * k;
     }
 
-    const baseX = cx[0] + cx[1] * lat + cx[2] * lon;
-    const baseY = cy[0] + cy[1] * lat + cy[2] * lon;
-    const x = Math.max(0, Math.min(MAP_W, baseX + rxSum / wSum));
-    const y = Math.max(0, Math.min(MAP_H, baseY + rySum / wSum));
+    const x = Math.max(0, Math.min(MAP_W, sx));
+    const y = Math.max(0, Math.min(MAP_H, sy));
     return { x, y };
   }
 
@@ -1043,7 +1056,7 @@
           title.textContent = 'GPS aktiv im Skigebiet';
           drawGpsDot(p.x, p.y, `±${Math.round(accuracy)} m`);
         } else {
-          const km = haversineKm(latitude, longitude, 47.0942, 9.2825);
+          const km = haversineKm(latitude, longitude, 47.0921, 9.2805);
           title.textContent = `Ausserhalb (${km < 1 ? '< 1' : Math.round(km)} km entfernt)`;
           sub.textContent = 'Für Test-Pin auf der Karte „Demo-GPS“ tippen.';
           document.getElementById('layerGps').style.display = 'none';

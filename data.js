@@ -51,33 +51,43 @@ const FLUMSERBERG_DATA = {
 
   // Geografische Bounding-Box des Skigebiets für GPS-Prüfung (innerhalb/ausserhalb)
   mapBounds: {
-    latSouth: 47.055,
-    latNorth: 47.120,
-    lonWest: 9.235,
-    lonEast: 9.322
+    latSouth: 47.048,
+    latNorth: 47.125,
+    lonWest: 9.225,
+    lonEast: 9.348
   },
 
   // Kalibrierte Fixpunkte auf dem offiziellen Flumserberg-Pistenplan (2000 x 1281)
-  // Dienen sowohl zur hochpräzisen GPS-Projektion (Affine + IDW) als auch für Cross-Tab-Sprünge
+  // Verifizierte WGS84-Koordinaten (OSM / Swisstopo) für Thin-Plate-Spline GPS-Projektion & Cross-Tab-Sprünge
   landmarks: [
-    { id: 'leist', name: 'Leist', ele: 2222, x: 1394, y: 123, lat: 47.0642, lon: 9.2485, isPeak: true },
-    { id: 'maschgenkamm', name: 'Maschgenkamm', ele: 2020, x: 1324, y: 302, lat: 47.0685, lon: 9.2682, isPeak: true },
-    { id: 'maschgenluecke', name: 'Maschgenlücke', ele: 1955, x: 1192, y: 382, lat: 47.0706, lon: 9.2798, isPeak: false },
-    { id: 'prodkamm', name: 'Prodkamm', ele: 1939, x: 906, y: 474, lat: 47.0692, lon: 9.2988, isPeak: true },
-    { id: 'grueb', name: 'Grueb', ele: 1845, x: 1629, y: 344, lat: 47.0762, lon: 9.2572, isPeak: false },
-    { id: 'plattis', name: 'Plattis', ele: 1810, x: 744, y: 317, lat: 47.0750, lon: 9.2940, isPeak: false },
-    { id: 'panueoel', name: 'Panüöl', ele: 1800, x: 856, y: 383, lat: 47.0785, lon: 9.2865, isPeak: false },
-    { id: 'stelli', name: 'Stelli', ele: 1940, x: 1452, y: 495, lat: 47.0790, lon: 9.2720, isPeak: false },
-    { id: 'twaerchamm', name: 'Twärchamm', ele: 1820, x: 863, y: 567, lat: 47.0842, lon: 9.2912, isPeak: false },
-    { id: 'arve', name: 'Arve', ele: 1698, x: 1152, y: 577, lat: 47.0815, lon: 9.2775, isPeak: false },
-    { id: 'seeben', name: 'Seeben', ele: 1622, x: 1698, y: 616, lat: 47.0885, lon: 9.2528, isPeak: false },
-    { id: 'chruez', name: 'Chrüz', ele: 1600, x: 1148, y: 660, lat: 47.0898, lon: 9.2750, isPeak: false },
-    { id: 'prodalp', name: 'Prodalp', ele: 1576, x: 383, y: 770, lat: 47.0865, lon: 9.3012, isPeak: false },
-    { id: 'tannenboden', name: 'Tannenboden', ele: 1400, x: 1150, y: 910, lat: 47.0942, lon: 9.2825, isVillage: true },
-    { id: 'mittenwald', name: 'Mittenwald', ele: 1275, x: 432, y: 976, lat: 47.0935, lon: 9.2995, isVillage: true },
-    { id: 'tannenheim', name: 'Tannenheim', ele: 1220, x: 228, y: 1003, lat: 47.0938, lon: 9.3088, isVillage: true },
-    { id: 'oberterzen', name: 'Oberterzen', ele: 665, x: 1845, y: 1084, lat: 47.1045, lon: 9.2610, isVillage: true },
-    { id: 'unterterzen', name: 'Unterterzen', ele: 425, x: 1915, y: 1170, lat: 47.1132, lon: 9.2470, isVillage: true }
+    { id: 'leist', name: 'Leist', ele: 2222, x: 1394, y: 123, lat: 47.06490, lon: 9.23328, isPeak: true },
+    { id: 'maschgenkamm', name: 'Maschgenkamm', ele: 2020, x: 1324, y: 302, lat: 47.06967, lon: 9.25357, isPeak: true },
+    { id: 'maschgenluecke', name: 'Maschgenlücke', ele: 1955, x: 1192, y: 382, lat: 47.06879, lon: 9.25638, isPeak: false },
+    { id: 'prodkamm', name: 'Prodkamm', ele: 1939, x: 906, y: 474, lat: 47.07361, lon: 9.26802, isPeak: true },
+    { id: 'grueb', name: 'Grueb', ele: 1845, x: 1629, y: 344, lat: 47.07110, lon: 9.24201, isPeak: false },
+    { id: 'plattis', name: 'Plattis', ele: 1810, x: 744, y: 317, lat: 47.06009, lon: 9.25040, isPeak: false },
+    { id: 'panueoel', name: 'Panüöl', ele: 1800, x: 856, y: 383, lat: 47.06207, lon: 9.25783, isPeak: false },
+    { id: 'stelli', name: 'Stelli', ele: 1940, x: 1452, y: 495, lat: 47.07683, lon: 9.25532, isPeak: false },
+    { id: 'twaerchamm', name: 'Twärchamm', ele: 1820, x: 863, y: 567, lat: 47.07628, lon: 9.27189, isPeak: false },
+    { id: 'arve', name: 'Arve', ele: 1698, x: 1152, y: 577, lat: 47.07584, lon: 9.26215, isPeak: false },
+    { id: 'seeben', name: 'Seeben', ele: 1622, x: 1698, y: 616, lat: 47.07837, lon: 9.24811, isPeak: false },
+    { id: 'chruez', name: 'Chrüz', ele: 1600, x: 1148, y: 660, lat: 47.08265, lon: 9.27187, isPeak: false },
+    { id: 'prodalp', name: 'Prodalp', ele: 1576, x: 383, y: 770, lat: 47.08036, lon: 9.28955, isPeak: false },
+    { id: 'tannenboden', name: 'Tannenboden', ele: 1400, x: 1150, y: 910, lat: 47.09206, lon: 9.28050, isVillage: true },
+    { id: 'mittenwald', name: 'Mittenwald', ele: 1275, x: 432, y: 976, lat: 47.08950, lon: 9.29705, isVillage: true },
+    { id: 'tannenheim', name: 'Tannenheim', ele: 1220, x: 228, y: 1003, lat: 47.08907, lon: 9.30341, isVillage: true },
+    { id: 'oberterzen', name: 'Oberterzen', ele: 665, x: 1845, y: 1084, lat: 47.10279, lon: 9.25721, isVillage: true },
+    { id: 'unterterzen', name: 'Unterterzen', ele: 425, x: 1915, y: 1170, lat: 47.11329, lon: 9.25550, isVillage: true }
+  ],
+
+  // Zusätzliche Stützpunkte am Kartenrand & im Übungsgebiet für präzise Panoramakarten-Entzerrung (TPS)
+  gpsAnchors: [
+    { id: 'madils', x: 688, y: 912, lat: 47.08805, lon: 9.28646 },
+    { id: 'bergheim', x: 430, y: 1085, lat: 47.09812, lon: 9.30782 },
+    { id: 'flums', x: 107, y: 1185, lat: 47.09397, lon: 9.34359 },
+    { id: 'walenstadt', x: 812, y: 1234, lat: 47.12290, lon: 9.31401 },
+    { id: 'mols', x: 1575, y: 1192, lat: 47.11282, lon: 9.28594 },
+    { id: 'fursch', x: 548, y: 255, lat: 47.05230, lon: 9.24174 }
   ],
 
   // Alle 17 Bahnen gemäss offiziellem Flumserberg-Pistenplan (exakte Linien & Label-Positionen auf 2000 x 1281)
@@ -331,9 +341,9 @@ const FLUMSERBERG_DATA = {
 
   // Wetter-Stationen für Live-API (Open-Meteo) — Höhen & Referenzen abgestimmt auf den Pistenplan
   weatherStations: [
-    { id: 'berg', landmarkId: 'maschgenkamm', name: 'Maschgenkamm', ele: '2020 m', lat: 47.0685, lon: 9.2682, snowCm: 80 },
-    { id: 'mitte', landmarkId: 'prodalp', name: 'Prodalp', ele: '1576 m', lat: 47.0865, lon: 9.3012, snowCm: 62 },
-    { id: 'tal', landmarkId: 'tannenboden', name: 'Tannenboden', ele: '1400 m', lat: 47.0942, lon: 9.2825, snowCm: 45 }
+    { id: 'berg', landmarkId: 'maschgenkamm', name: 'Maschgenkamm', ele: '2020 m', lat: 47.0697, lon: 9.2536, snowCm: 80 },
+    { id: 'mitte', landmarkId: 'prodalp', name: 'Prodalp', ele: '1576 m', lat: 47.0804, lon: 9.2896, snowCm: 62 },
+    { id: 'tal', landmarkId: 'tannenboden', name: 'Tannenboden', ele: '1400 m', lat: 47.0921, lon: 9.2805, snowCm: 45 }
   ],
 
   // Offizielle Live-Webcams auf flumserberg.ch (mit Pistenplan-Referenz)
